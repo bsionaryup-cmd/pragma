@@ -22,17 +22,18 @@ export async function resolvePostAuthHomePathForUser(user: User): Promise<string
     return base;
   }
 
-  // Paid / active tenants must never land on the activation paywall.
-  if (account.status === "ACTIVE" && !account.billingLockedAt) {
-    return base;
-  }
-
   const locked = resolveBillingLocked({
     status: account.status,
     trialEndsAt: account.trialEndsAt,
+    currentPeriodEnd: account.currentPeriodEnd,
     gracePeriodEndsAt: account.gracePeriodEndsAt,
     billingLockedAt: account.billingLockedAt,
   });
+
+  // Paid / active tenants with vigencia vigente must never land on the paywall.
+  if (account.status === "ACTIVE" && !account.billingLockedAt && !locked) {
+    return base;
+  }
 
   if (locked) {
     return BILLING_PAYWALL_PATH;

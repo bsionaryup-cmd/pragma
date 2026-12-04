@@ -9,19 +9,21 @@ const CLERK_ERROR_MESSAGES: Record<string, string> = {
   client_state_invalid:
     "Tu registro expiró o se reinició. Vuelve a completar el formulario e intenta de nuevo.",
   form_password_incorrect:
-    "Correo o contraseña incorrectos. Verifica tus datos e intenta de nuevo. Si entras como Owner, también puedes usar «Entrar con código al correo».",
+    "Correo o contraseña incorrectos. Verifica tus datos e intenta de nuevo.",
   form_password_or_identifier_incorrect:
-    "Correo o contraseña incorrectos. Verifica tus datos e intenta de nuevo. Si entras como Owner, también puedes usar «Entrar con código al correo».",
+    "Correo o contraseña incorrectos. Verifica tus datos e intenta de nuevo.",
   form_identifier_not_found:
     "No encontramos una cuenta con ese correo. Revisa el email o crea una cuenta nueva.",
   session_exists:
-    "Había una sesión residual. Cerrándola para que puedas entrar de nuevo…",
+    "Había una sesión residual en este navegador. Intenta Entrar de nuevo.",
+  identifier_already_signed_in:
+    "Había una sesión residual en este navegador. Intenta Entrar de nuevo.",
   form_param_format_invalid:
     "El formato del correo no es válido. Revisa e intenta de nuevo.",
   too_many_requests:
     "Demasiados intentos. Espera un momento e intenta de nuevo.",
   strategy_for_user_invalid:
-    "Tu cuenta no admite este método. Prueba «Entrar con código al correo» o contacta al administrador.",
+    "Esta cuenta no tiene contraseña habilitada en el acceso. Usa «Entrar con código al correo» o restablece tu contraseña.",
   form_code_incorrect:
     "Código incorrecto. Revisa el correo e intenta de nuevo.",
   form_password_pwned:
@@ -30,8 +32,9 @@ const CLERK_ERROR_MESSAGES: Record<string, string> = {
     "Esa contraseña no se puede usar. Restablécela o entra con código al correo.",
 };
 
+/** Only real password-mismatch signals — do not over-map generic Clerk “try another method”. */
 const PASSWORD_INCORRECT_RE =
-  /password is incorrect|incorrect password|try again, or use another method|form_password_incorrect|form_password_or_identifier_incorrect/i;
+  /password is incorrect|incorrect password|form_password_incorrect|form_password_or_identifier_incorrect/i;
 
 function localizeClerkMessage(raw: string | null | undefined): string | null {
   if (!raw?.trim()) return null;
@@ -173,12 +176,15 @@ export function isAlreadySignedInAuthError(error: unknown): boolean {
 export function incompleteSignInStatusMessage(status: string | null | undefined): string {
   switch (status) {
     case "needs_second_factor":
+      return "Tu contraseña es correcta. Completa la verificación en dos pasos para entrar.";
     case "needs_client_trust":
-      return "Completa la verificación de seguridad para continuar.";
+      return "Tu contraseña es correcta. Confirma este dispositivo con el código que enviamos a tu correo.";
     case "needs_new_password":
       return "Debes restablecer tu contraseña antes de continuar.";
     case "needs_identifier":
       return "Ingresa tu correo electrónico para continuar.";
+    case "needs_first_factor":
+      return "No se pudo validar el acceso. Revisa correo y contraseña, o usa «Entrar con código al correo».";
     default:
       return "No se pudo completar el inicio de sesión. Intenta de nuevo.";
   }

@@ -252,6 +252,7 @@ export async function getBillingOverview(): Promise<BillingOverviewDto> {
   const locked = resolveBillingLocked({
     status: account.status,
     trialEndsAt: account.trialEndsAt,
+    currentPeriodEnd: account.currentPeriodEnd,
     gracePeriodEndsAt: account.gracePeriodEndsAt,
     billingLockedAt: account.billingLockedAt,
   });
@@ -343,6 +344,7 @@ export const getBillingAccessSnapshot = cache(
       const locked = resolveBillingLocked({
         status: account.status,
         trialEndsAt: account.trialEndsAt,
+        currentPeriodEnd: account.currentPeriodEnd,
         gracePeriodEndsAt: account.gracePeriodEndsAt,
         billingLockedAt: account.billingLockedAt,
       });

@@ -58,9 +58,9 @@ Security: `x-event-checksum`, events secret, idempotency, rate limit, timestamp 
 
 1. Sign-up → org + `BillingAccount` **TRIAL** (7 days)
 2. Onboarding → property slots for pricing
-3. Trial end → **PAST_DUE** + open invoice + 7-day grace
-4. Grace end → **LOCKED** (`billing-guard` blocks ops except `/settings/billing`)
-5. Pay at **Configuración → Facturación** → Wompi checkout → webhook → **ACTIVE**
+3. Trial end or paid period end without payment → **LOCKED** immediately (no grace) + open invoice
+4. `billing-guard` blocks ops except `/settings/billing`
+5. Pay at **Configuración → Facturación** → Wompi/ePayco checkout → webhook → **ACTIVE**
 
 ## Owner flow
 
@@ -72,7 +72,7 @@ Security: `x-event-checksum`, events secret, idempotency, rate limit, timestamp 
 
 | Endpoint | Purpose |
 |----------|---------|
-| `GET /api/cron/billing-renewal` | SaaS lifecycle (trial, grace, lock) |
+| `GET /api/cron/billing-renewal` | SaaS lifecycle (trial/period end → lock) |
 | `GET /api/cron/guest-payment-reconcile` | Expira links + reconcilia pagos guest (API fallback) |
 
 Auth: `Authorization: Bearer CRON_SECRET` or `?secret=` (see `docs/RELEASE-PUSH.md`).
@@ -89,7 +89,7 @@ Register webhook URL in Wompi dashboard (sandbox).
 
 ## States
 
-**Subscription:** `TRIAL` → `ACTIVE` → `PAST_DUE` → `LOCKED` | `CANCELED`
+**Subscription:** `TRIAL` → `ACTIVE` → `LOCKED` | `CANCELED` (`PAST_DUE` legacy se migra a `LOCKED`)
 
 **Invoice:** `OPEN` → `PAID` | `FAILED` | `VOID`
 

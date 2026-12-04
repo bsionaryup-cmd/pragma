@@ -260,13 +260,28 @@ async function createSelfSignupUser(
   });
 }
 
-async function ensurePlatformOwnerTenancy(user: User): Promise<User> {
+/**
+ * Canonical platform owner: SUPER_ADMIN_OWNER + no tenant org.
+ * Keeps post-login routing on /owner-dashboard (not /panel as a fake tenant).
+ */
+export async function ensurePlatformOwnerTenancy(user: User): Promise<User> {
   if (!isPlatformOwnerEmail(user.email)) return user;
-  if (user.organizationId === null && !user.isAccountOwner) return user;
+
+  const desiredRole = resolvePlatformRoleForEmail(user.email);
+  const needsUpdate =
+    user.platformRole !== desiredRole ||
+    user.organizationId !== null ||
+    user.isAccountOwner;
+
+  if (!needsUpdate) return user;
 
   return db.user.update({
     where: { id: user.id },
-    data: { organizationId: null, isAccountOwner: false },
+    data: {
+      platformRole: desiredRole,
+      organizationId: null,
+      isAccountOwner: false,
+    },
   });
 }
 

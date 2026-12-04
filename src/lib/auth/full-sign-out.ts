@@ -2,25 +2,20 @@
 
 import { APP_SIGNED_OUT_LOGIN_PATH } from "@/lib/auth/auth-paths";
 import { clientUatExpireTargets } from "@/lib/auth/clerk-incomplete-session-bridge";
+import { collectAuthResidueCookieNames } from "@/lib/auth/session-presence";
 
 type SignOutFn = (opts?: { redirectUrl?: string }) => Promise<unknown>;
 
 /**
- * Expire `__client_uat*` host/domain cookies in the browser after explicit logout.
- * Does not touch `__session` — Clerk `signOut` owns that.
+ * Expire residual Clerk cookies readable from `document.cookie` after logout.
+ * HttpOnly `__session` is owned by Clerk `signOut`; this clears UAT / client residue
+ * that otherwise resurfaces as "Ya hay una sesión en este navegador".
  */
 export function expireClientUatCookiesInBrowser(): void {
   if (typeof document === "undefined") return;
   const secure = window.location.protocol === "https:";
   const hostname = window.location.hostname;
-  const names = new Set<string>(["__client_uat"]);
-  for (const part of document.cookie.split(";")) {
-    const name = part.trim().split("=")[0]?.trim();
-    if (!name) continue;
-    if (name === "__client_uat" || name.startsWith("__client_uat_")) {
-      names.add(name);
-    }
-  }
+  const names = new Set(collectAuthResidueCookieNames(document.cookie));
 
   const expire = (name: string, domain?: string) => {
     const parts = [
@@ -38,8 +33,6 @@ export function expireClientUatCookiesInBrowser(): void {
   for (const name of names) {
     expire(name);
   }
-  // Also expire host + registrable-domain copies for every UAT name we saw
-  // (suffixed production cookies are easy to miss with host-only clears).
   for (const target of clientUatExpireTargets(hostname)) {
     if (!target.domain) continue;
     for (const name of names) {
@@ -52,6 +45,11 @@ export async function performFullSignOut(
   signOut: SignOutFn,
   redirectUrl: string = APP_SIGNED_OUT_LOGIN_PATH,
 ): Promise<void> {
+  // Clear residue before and after so settle-bridge / login banner cannot revive.
   expireClientUatCookiesInBrowser();
-  await signOut({ redirectUrl });
+  try {
+    await signOut({ redirectUrl });
+  } finally {
+    expireClientUatCookiesInBrowser();
+  }
 }

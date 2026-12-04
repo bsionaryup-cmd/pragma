@@ -90,8 +90,10 @@ export function resolveTenantAccountState(
   const billingLocked = resolveBillingLocked({
     status: billing.status,
     trialEndsAt: toDate(billing.trialEndsAt),
+    currentPeriodEnd: toDate(billing.currentPeriodEnd),
     gracePeriodEndsAt: toDate(billing.gracePeriodEndsAt),
     billingLockedAt: toDate(billing.billingLockedAt),
+    now,
   });
   const validityKind = resolveTenantValidityKind(billing);
   const validUntil =
@@ -113,9 +115,14 @@ export function resolveTenantAccountState(
     return { ...base, code: "CANCELED", label: "Suscripción cancelada", tone: "danger" };
   }
   if (billingLocked) {
+    const periodEnd = toDate(billing.currentPeriodEnd);
+    const activeExpired =
+      billing.status === BillingSubscriptionStatus.ACTIVE &&
+      periodEnd !== null &&
+      periodEnd.getTime() < now.getTime();
     return {
       ...base,
-      code: "LOCKED",
+      code: activeExpired ? "ACTIVE_EXPIRED" : "LOCKED",
       label:
         validityKind === "trial"
           ? "Bloqueado: prueba vencida"
@@ -124,21 +131,17 @@ export function resolveTenantAccountState(
     };
   }
   if (billing.status === BillingSubscriptionStatus.PAST_DUE) {
-    return { ...base, code: "PAST_DUE", label: "Vencido (en período de gracia)", tone: "warn" };
+    return {
+      ...base,
+      code: "PAST_DUE",
+      label: "Vencido (servicio suspendido)",
+      tone: "danger",
+    };
   }
   if (billing.status === BillingSubscriptionStatus.TRIAL) {
     return { ...base, code: "TRIAL", label: "En prueba", tone: "ok" };
   }
 
-  const periodEnd = toDate(billing.currentPeriodEnd);
-  if (periodEnd && periodEnd.getTime() < now.getTime()) {
-    return {
-      ...base,
-      code: "ACTIVE_EXPIRED",
-      label: "Vencido (pendiente de procesar)",
-      tone: "warn",
-    };
-  }
   return { ...base, code: "ACTIVE", label: "Activo", tone: "ok" };
 }
 
@@ -161,4 +164,20 @@ export function toBogotaDateInputValue(value: Date | string | null | undefined):
     month: "2-digit",
     day: "2-digit",
   }).format(date);
+}
+
+/** Etiqueta de vigencia en calendario Bogotá (evita +1 día por fin-de-día UTC). */
+export function formatBogotaDateLabel(
+  value: Date | string | null | undefined,
+  fallback = "—",
+): string {
+  const key = toBogotaDateInputValue(value);
+  if (!key) return fallback;
+  const [y, m, d] = key.split("-").map(Number);
+  return new Intl.DateTimeFormat("es-CO", {
+    timeZone: "UTC",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(new Date(Date.UTC(y, m - 1, d)));
 }

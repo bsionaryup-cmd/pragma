@@ -14,6 +14,8 @@ export type SidebarUser = {
   imageUrl: string | null;
   role?: "ADMIN" | "RECEPTIONIST";
   roleLabel?: string;
+  /** Platform SUPER_ADMIN_OWNER — show Owner Dashboard escape hatch from PMS. */
+  isPlatformOwner?: boolean;
 };
 
 type SidebarUserProfileProps = {

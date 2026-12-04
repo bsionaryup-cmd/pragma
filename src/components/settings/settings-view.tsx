@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useTransition } from "react";
 import { CreditCard } from "lucide-react";
 import { toast } from "sonner";
+import { ChangePasswordForm } from "@/components/auth/change-password-form";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { useI18n } from "@/components/providers/i18n-provider";
@@ -16,9 +17,10 @@ import { PRAGMA_TIMEZONE } from "@/lib/timezone";
 import { PaymentMethodsSettings } from "@/components/settings/payment-methods-settings";
 import { saveUserPreferencesAction } from "@/features/settings/actions/settings.actions";
 
-/** Secciones enlazables vía `/settings?tab=profile|preferences|appearance` */
+/** Secciones enlazables vía `/settings?tab=profile|preferences|appearance|security` */
 export const SETTINGS_TABS = [
   "profile",
+  "security",
   "preferences",
   "appearance",
   "payment-methods",
@@ -149,6 +151,25 @@ export function SettingsView({
                 <dd className="mt-1 text-sm font-medium">{email}</dd>
               </div>
             </dl>
+          </section>
+
+          <Separator />
+
+          <section
+            id="security"
+            className="scroll-mt-6 space-y-4"
+            aria-label="Seguridad"
+          >
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">
+                Seguridad
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Actualiza tu contraseña. Owner y usuarios del PMS usan el mismo
+                acceso.
+              </p>
+            </div>
+            <ChangePasswordForm />
           </section>
 
           <Separator />

@@ -2,16 +2,18 @@
 
 import { useAuth, useClerk } from "@clerk/nextjs";
 import { useEffect, useRef } from "react";
-
-/** Refresh before typical short session JWT (~60s) expires. */
-const KEEP_ALIVE_MS = 45_000;
+import {
+  CLERK_SESSION_KEEP_ALIVE_MS,
+  shouldRefreshClerkSessionWhileDocumentHidden,
+} from "@/lib/auth/session-presence";
 
 /**
- * Keeps the Clerk session cookie (`__session`) fresh while the user stays in
- * the app. Without this, short JWTs expire mid-session, middleware triggers a
- * handshake against the broken custom FAPI host, cookies get wiped
- * (`Expires=1970`), and it looks like the system logged the user out.
+ * Keeps the Clerk session cookie (`__session`) fresh while the browser stays open.
+ * Without this, short JWTs expire, middleware triggers a handshake against the
+ * broken custom FAPI host, cookies get wiped (`Expires=1970`), and it looks like
+ * the system logged the user out.
  *
+ * Refreshes even when the tab is hidden so backgrounding does not kill the session.
  * Does not call `signOut`. Logout remains explicit (UI / SignOutButton only).
  */
 export function ClerkSessionKeepAlive() {
@@ -24,7 +26,11 @@ export function ClerkSessionKeepAlive() {
 
     const refresh = async () => {
       if (inFlight.current) return;
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden" &&
+        !shouldRefreshClerkSessionWhileDocumentHidden()
+      ) {
         return;
       }
       inFlight.current = true;
@@ -48,7 +54,7 @@ export function ClerkSessionKeepAlive() {
     void refresh();
     const intervalId = window.setInterval(() => {
       void refresh();
-    }, KEEP_ALIVE_MS);
+    }, CLERK_SESSION_KEEP_ALIVE_MS);
 
     const onVisible = () => {
       if (document.visibilityState === "visible") void refresh();

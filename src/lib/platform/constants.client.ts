@@ -9,6 +9,6 @@ export const OWNER_LOGIN_PATH = "/login";
 
 /**
  * Pilot PMS tenant (URBA Nova Loft / urbanovaloft).
- * Owner "PMS" entry impersonates this org — never opens bare /panel as platform home.
+ * Used by ops/scripts and web-builder isolation — not as a global Owner nav entry.
  */
 export const PILOT_PMS_ORGANIZATION_ID = "cmplxfg0a000105jrs0gqtwyc";

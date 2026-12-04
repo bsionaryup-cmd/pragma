@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   Building2,
@@ -35,6 +35,7 @@ import { parseSalesBillingMetadata } from "@/modules/billing/domain/sales-billin
 import { computeTrialDaysRemaining } from "@/lib/billing/trial-days-remaining";
 import { trialRetrialPolicyLabel } from "@/lib/billing/trial-retrial-policy";
 import {
+  formatBogotaDateLabel,
   resolveTenantAccountState,
   toBogotaDateInputValue,
   type TenantValidityKind,
@@ -72,6 +73,18 @@ export function OwnerTenantDetailView({ tenant }: OwnerTenantDetailViewProps) {
   const [billingStatus, setBillingStatus] = useState(
     tenant.billing?.status ?? "TRIAL",
   );
+
+  useEffect(() => {
+    setValidUntilInput(toBogotaDateInputValue(accountState.validUntil));
+    setValidityKind(accountState.validityKind);
+    setPlan(tenant.billing?.plan ?? "STARTER");
+    setBillingStatus(tenant.billing?.status ?? "TRIAL");
+  }, [
+    accountState.validUntil,
+    accountState.validityKind,
+    tenant.billing?.plan,
+    tenant.billing?.status,
+  ]);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<UserRole>("RECEPTIONIST");
   const [tenantName, setTenantName] = useState(tenant.name);
@@ -442,12 +455,7 @@ export function OwnerTenantDetailView({ tenant }: OwnerTenantDetailViewProps) {
                 <span className="text-muted-foreground">
                   {" · "}
                   {accountState.validityKind === "trial" ? "Prueba" : "Suscripción"} vigente hasta{" "}
-                  {formatDate(accountState.validUntil)}
-                </span>
-              ) : null}
-              {accountState.code === "PAST_DUE" && accountState.gracePeriodEndsAt ? (
-                <span className="text-muted-foreground">
-                  {" · "}se bloquea el {formatDate(accountState.gracePeriodEndsAt)}
+                  {formatBogotaDateLabel(accountState.validUntil)}
                 </span>
               ) : null}
             </p>
@@ -501,9 +509,9 @@ export function OwnerTenantDetailView({ tenant }: OwnerTenantDetailViewProps) {
           </Button>
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
-          Fecha futura: el tenant queda habilitado hasta ese día. Si vence una suscripción pagada
-          sin pago, queda vencida 7 días (gracia) y luego se bloquea sola; si vence una prueba, se
-          bloquea al terminar. &quot;Desactivar&quot; bloquea el acceso de inmediato sin importar la fecha.
+          Fecha futura: el tenant queda habilitado hasta ese día (fin del día, hora Bogotá). Al
+          vencer la suscripción o la prueba sin pago, el servicio se suspende de inmediato — sin
+          días de gracia. &quot;Desactivar&quot; bloquea el acceso al instante sin importar la fecha.
         </p>
       </section>
 
@@ -578,26 +586,20 @@ export function OwnerTenantDetailView({ tenant }: OwnerTenantDetailViewProps) {
         </section>
 
         <section className="rounded-2xl border border-border bg-card p-5 shadow-pragma-soft">
-          <h2 className="mb-4 font-heading text-lg font-semibold">Facturación</h2>
+          <h2 className="mb-4 font-heading text-lg font-semibold">Plan</h2>
           {tenant.billing ? (
             <>
-              <dl className="space-y-2 text-sm">
+              <dl className="mb-4 space-y-2 text-sm">
                 <div className="flex justify-between gap-4">
-                  <dt className="text-muted-foreground">Tenant ID</dt>
-                  <dd className="font-mono text-xs">{tenant.id}</dd>
-                </div>
-                <div className="flex justify-between gap-4">
-                  <dt className="text-muted-foreground">Próxima renovación</dt>
+                  <dt className="text-muted-foreground">Vigente hasta</dt>
                   <dd className="font-medium">
-                    {tenant.billing.currentPeriodEnd
-                      ? formatDate(tenant.billing.currentPeriodEnd)
-                      : tenant.billing.trialEndsAt
-                        ? `Trial ${formatDate(tenant.billing.trialEndsAt)}`
-                        : "—"}
+                    {accountState.validUntil
+                      ? formatBogotaDateLabel(accountState.validUntil)
+                      : "—"}
                   </dd>
                 </div>
               </dl>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
                 <label className="grid gap-1.5 text-sm">
                   <span className="text-muted-foreground">Plan</span>
                   <select
@@ -617,8 +619,6 @@ export function OwnerTenantDetailView({ tenant }: OwnerTenantDetailViewProps) {
                     })}
                   </select>
                 </label>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2">
                 <Button type="button" size="sm" disabled={pending} onClick={savePlan}>
                   Guardar plan
                 </Button>
@@ -629,6 +629,7 @@ export function OwnerTenantDetailView({ tenant }: OwnerTenantDetailViewProps) {
                   Avanzado (acciones billing)
                 </summary>
                 <div className="mt-3 grid gap-3">
+                <p className="font-mono text-xs text-muted-foreground">Tenant ID: {tenant.id}</p>
                 <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
                   <label className="grid gap-1.5 text-sm">
                     <span className="text-muted-foreground">Estado facturación (manual)</span>
@@ -701,7 +702,7 @@ export function OwnerTenantDetailView({ tenant }: OwnerTenantDetailViewProps) {
                         {currentTrialDaysRemaining === 1
                           ? "1 día restante"
                           : `${currentTrialDaysRemaining} días restantes`}{" "}
-                        · vence {formatDate(tenant.billing.trialEndsAt)}
+                        · vence {formatBogotaDateLabel(tenant.billing.trialEndsAt)}
                       </span>
                     ) : null}
                   </label>
@@ -839,39 +840,41 @@ export function OwnerTenantDetailView({ tenant }: OwnerTenantDetailViewProps) {
                     Cancelar
                   </Button>
                 </div>
+
+                {tenant.billing.invoices?.length ? (
+                  <div className="overflow-x-auto rounded-xl border border-border">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Factura</TableHead>
+                          <TableHead>Monto</TableHead>
+                          <TableHead>Estado</TableHead>
+                          <TableHead>Vence</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {tenant.billing.invoices.map((inv) => (
+                          <TableRow key={inv.id}>
+                            <TableCell className="text-xs">
+                              {inv.description ?? inv.id.slice(0, 8)}
+                            </TableCell>
+                            <TableCell>
+                              {inv.amount} {inv.currency}
+                            </TableCell>
+                            <TableCell>{inv.status}</TableCell>
+                            <TableCell>{formatDate(inv.dueAt)}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                ) : null}
                 </div>
               </details>
             </>
           ) : (
             <p className="text-sm text-muted-foreground">Sin cuenta de facturación.</p>
           )}
-
-          {tenant.billing?.invoices?.length ? (
-            <div className="mt-4 overflow-x-auto rounded-xl border border-border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Factura</TableHead>
-                    <TableHead>Monto</TableHead>
-                    <TableHead>Estado</TableHead>
-                    <TableHead>Vence</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {tenant.billing.invoices.map((inv) => (
-                    <TableRow key={inv.id}>
-                      <TableCell className="text-xs">{inv.description ?? inv.id.slice(0, 8)}</TableCell>
-                      <TableCell>
-                        {inv.amount} {inv.currency}
-                      </TableCell>
-                      <TableCell>{inv.status}</TableCell>
-                      <TableCell>{formatDate(inv.dueAt)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          ) : null}
         </section>
 
         <section className="rounded-2xl border border-border bg-card p-5 shadow-pragma-soft">

@@ -54,35 +54,44 @@ export function isBillingRestrictedPath(pathname: string): boolean {
 export function isTrialExpired(
   status: BillingSubscriptionStatus,
   trialEndsAt: Date | string | null | undefined,
+  now: Date = new Date(),
 ): boolean {
   if (!trialEndsAt) return false;
   const ended =
     status === BillingSubscriptionStatus.TRIAL ||
     status === BillingSubscriptionStatus.LOCKED;
   if (!ended) return false;
-  return new Date(trialEndsAt).getTime() < Date.now();
+  return new Date(trialEndsAt).getTime() < now.getTime();
 }
 
 export function resolveBillingLocked(input: {
   status: BillingSubscriptionStatus;
   trialEndsAt?: Date | string | null;
+  currentPeriodEnd?: Date | string | null;
   gracePeriodEndsAt: Date | null;
   billingLockedAt: Date | null;
+  now?: Date;
 }): boolean {
+  const nowMs = (input.now ?? new Date()).getTime();
+
   if (input.status === BillingSubscriptionStatus.ACTIVE) {
+    // Sin gracia: período pagado vencido = bloqueado aunque el cron aún no haya corrido.
+    if (input.currentPeriodEnd && new Date(input.currentPeriodEnd).getTime() < nowMs) {
+      return true;
+    }
     return false;
   }
 
   if (input.status === BillingSubscriptionStatus.LOCKED) return true;
   if (input.billingLockedAt) return true;
 
-  if (isTrialExpired(input.status, input.trialEndsAt)) {
+  if (isTrialExpired(input.status, input.trialEndsAt, input.now)) {
     return true;
   }
 
+  // Sin período de gracia: vencido = bloqueado hasta el pago.
   if (input.status === BillingSubscriptionStatus.PAST_DUE) {
-    if (!input.gracePeriodEndsAt) return true;
-    return input.gracePeriodEndsAt.getTime() < Date.now();
+    return true;
   }
 
   return false;
@@ -92,10 +101,11 @@ export function resolveBillingLockReason(input: {
   locked: boolean;
   status: BillingSubscriptionStatus;
   trialEndsAt?: Date | string | null;
+  now?: Date;
 }): string | null {
   if (!input.locked) return null;
 
-  if (isTrialExpired(input.status, input.trialEndsAt)) {
+  if (isTrialExpired(input.status, input.trialEndsAt, input.now)) {
     return "Tu período de prueba terminó. Realiza el pago de la suscripción para seguir usando PRAGMA.";
   }
 

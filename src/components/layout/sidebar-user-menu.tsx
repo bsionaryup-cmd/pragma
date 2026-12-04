@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { LogOut, Settings, User } from "lucide-react";
+import { LayoutDashboard, LogOut, Settings, User } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,6 +18,7 @@ import {
 import { hasPermission } from "@/lib/auth/permissions";
 import { APP_SIGNED_OUT_LOGIN_PATH } from "@/lib/auth/auth-paths";
 import { useClientSignOut } from "@/lib/auth/use-client-sign-out";
+import { OWNER_DASHBOARD_PATH } from "@/lib/platform/constants.client";
 import { cn } from "@/lib/utils";
 import type { SidebarUser } from "@/components/layout/sidebar-user-profile";
 
@@ -91,22 +92,29 @@ export function SidebarUserMenu({ user, collapsed }: SidebarUserMenuProps) {
         <DropdownMenuSeparator />
         {canAccessSettings ? (
           <>
-            {canAccessSettings ? (
-              <DropdownMenuItem asChild>
-                <Link href="/settings?tab=profile" className="cursor-pointer">
-                  <User className="mr-2 h-4 w-4" />
-                  Perfil
-                </Link>
-              </DropdownMenuItem>
-            ) : null}
-            {canAccessSettings ? (
-              <DropdownMenuItem asChild>
-                <Link href="/settings" className="cursor-pointer">
-                  <Settings className="mr-2 h-4 w-4" />
-                  Configuración
-                </Link>
-              </DropdownMenuItem>
-            ) : null}
+            <DropdownMenuItem asChild>
+              <Link href="/settings?tab=profile" className="cursor-pointer">
+                <User className="mr-2 h-4 w-4" />
+                Perfil
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href="/settings" className="cursor-pointer">
+                <Settings className="mr-2 h-4 w-4" />
+                Configuración
+              </Link>
+            </DropdownMenuItem>
+          </>
+        ) : null}
+        {user.isPlatformOwner ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link href={OWNER_DASHBOARD_PATH} className="cursor-pointer">
+                <LayoutDashboard className="mr-2 h-4 w-4" />
+                Owner Dashboard
+              </Link>
+            </DropdownMenuItem>
           </>
         ) : null}
         <DropdownMenuSeparator />

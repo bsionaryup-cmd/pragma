@@ -118,6 +118,7 @@ export default async function DashboardLayout({
             imageUrl: user.imageUrl,
             role,
             roleLabel: displayRoleLabel(user, role),
+            isPlatformOwner: isSuperAdminOwner(user),
           }}
         >
           {billingPaywall && billingAccess ? (

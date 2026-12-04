@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * Renueva ciclo de suscripción: facturas abiertas, PAST_DUE y LOCKED por gracia.
+ * Renueva ciclo de suscripción: trial/ACTIVE vencidos → LOCKED inmediato (sin gracia).
  * Programar en Vercel Cron con Authorization: Bearer CRON_SECRET
  */
 export async function GET(request: Request) {

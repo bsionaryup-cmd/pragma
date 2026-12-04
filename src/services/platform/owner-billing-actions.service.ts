@@ -287,7 +287,8 @@ export async function reactivateTenantSubscriptionByOwner(input: {
 /**
  * Fija la vigencia del tenant (fin de prueba o fin del período pagado).
  * Fecha futura → acceso habilitado hasta esa fecha.
- * Fecha pasada → aplica el ciclo de vida normal (vencido con gracia / bloqueado).
+ * Fecha pasada → bloqueo inmediato (sin gracia).
+ * Siempre limpia el campo del otro tipo de vigencia para una sola fuente de verdad.
  */
 export async function setTenantValidUntilByOwner(input: {
   platformUser: User;
@@ -306,6 +307,7 @@ export async function setTenantValidUntilByOwner(input: {
         ? {
             status: BillingSubscriptionStatus.TRIAL,
             trialEndsAt: input.validUntil,
+            currentPeriodEnd: null,
             gracePeriodEndsAt: null,
             billingLockedAt: null,
           }
@@ -366,6 +368,7 @@ export async function setTenantAccessByOwner(input: {
   const billingLocked = resolveBillingLocked({
     status: account.status,
     trialEndsAt: account.trialEndsAt,
+    currentPeriodEnd: account.currentPeriodEnd,
     gracePeriodEndsAt: account.gracePeriodEndsAt,
     billingLockedAt: account.billingLockedAt,
   });

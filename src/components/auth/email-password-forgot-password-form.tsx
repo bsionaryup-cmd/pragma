@@ -1,6 +1,6 @@
 "use client";
 
-import { useSignIn } from "@clerk/nextjs";
+import { useAuth, useClerk, useSignIn } from "@clerk/nextjs";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
@@ -10,25 +10,27 @@ import { PasswordRequirements } from "@/components/auth/password-requirements";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getSignInFlowErrorMessage } from "@/lib/clerk-auth-errors";
+import { APP_POST_LOGIN_PATH } from "@/lib/auth/auth-paths";
+import { resolveForgotPasswordRedirectPath } from "@/lib/auth/forgot-password-redirect";
+import { settleClerkSessionThenGo } from "@/lib/auth/post-auth-navigation";
 import {
   PASSWORD_MIN_LENGTH,
   validateNewAccountPassword,
 } from "@/lib/auth/password-rules";
 import {
   formatResendCooldown,
-  sanitizeAuthRedirectPath,
   VERIFICATION_RESEND_COOLDOWN_MS,
 } from "@/lib/auth/verification-flow";
+import { getSignInFlowErrorMessage } from "@/lib/clerk-auth-errors";
 
 type Step = "email" | "reset";
-
-const DEFAULT_POST_AUTH_PATH = "/panel";
 
 export function EmailPasswordForgotPasswordForm() {
   const searchParams = useSearchParams();
   const emailFromQuery = searchParams.get("email")?.trim().toLowerCase() ?? "";
 
+  const { getToken } = useAuth();
+  const { session } = useClerk();
   const { signIn, errors, fetchStatus } = useSignIn();
 
   const [step, setStep] = useState<Step>("email");
@@ -47,9 +49,8 @@ export function EmailPasswordForgotPasswordForm() {
   const isFetching = fetchStatus === "fetching" || pending;
   const normalizedEmail = email.trim().toLowerCase();
   const showPasswordRules = passwordFocused || password.length > 0;
-  const redirectPath = sanitizeAuthRedirectPath(
-    searchParams.get("next"),
-    DEFAULT_POST_AUTH_PATH,
+  const redirectPath = resolveForgotPasswordRedirectPath(
+    searchParams.get("next") ?? searchParams.get("redirect_url"),
   );
 
   useEffect(() => {
@@ -160,19 +161,10 @@ export function EmailPasswordForgotPasswordForm() {
       throw new Error("No se pudo completar el restablecimiento. Intenta de nuevo.");
     }
 
+    // Activate session without custom navigate (avoids hang on currentTask).
     const finalizeResult = await signIn.finalize({
-      navigate: ({ session, decorateUrl }) => {
-        if (session?.currentTask) return;
-
-        const url = decorateUrl(redirectPath);
-        if (url.startsWith("http")) {
-          window.location.href = url;
-        } else {
-          window.location.assign(url);
-        }
-      },
+      navigate: async () => undefined,
     });
-
     const finalizeMessage = getSignInFlowErrorMessage(
       finalizeResult,
       errors,
@@ -181,6 +173,19 @@ export function EmailPasswordForgotPasswordForm() {
     if (finalizeResult.error) {
       throw new Error(finalizeMessage);
     }
+
+    setInfo("Contraseña actualizada. Entrando…");
+    await settleClerkSessionThenGo({
+      getToken,
+      touchSession: () => session?.touch?.() ?? Promise.resolve(null),
+      path: redirectPath || APP_POST_LOGIN_PATH,
+      onPending: () => {
+        setInfo(null);
+        setError(
+          "Contraseña actualizada, pero no se pudo sincronizar la sesión. Inicia sesión con la nueva contraseña.",
+        );
+      },
+    });
   }
 
   function handleSendCode(event: React.FormEvent) {
@@ -212,7 +217,9 @@ export function EmailPasswordForgotPasswordForm() {
       try {
         await submitNewPassword();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Error al restablecer la contraseña.");
+        setError(
+          err instanceof Error ? err.message : "Error al restablecer la contraseña.",
+        );
       }
     });
   }

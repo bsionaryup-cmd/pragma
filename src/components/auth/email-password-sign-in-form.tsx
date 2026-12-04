@@ -22,6 +22,8 @@ import {
 } from "@/lib/auth/post-auth-navigation";
 import { expireClientUatCookiesInBrowser } from "@/lib/auth/full-sign-out";
 import { APP_POST_LOGIN_PATH } from "@/lib/auth/auth-paths";
+import { resolvePasswordSignInOutcome } from "@/lib/auth/password-sign-in-outcome";
+import { shouldShowExistingBrowserSessionBanner } from "@/lib/auth/session-presence";
 
 const DEFAULT_POST_AUTH_PATH = APP_POST_LOGIN_PATH;
 type Step = "credentials" | "verification";
@@ -420,22 +422,19 @@ export function EmailPasswordSignInForm({
       throw new Error("El servicio de autenticación no está listo.");
     }
 
-    if (signIn.status === "complete") {
+    const outcome = resolvePasswordSignInOutcome(signIn.status);
+    if (outcome.action === "finalize") {
       loginSucceededRef.current = true;
       await finalizeSignIn();
       return;
     }
-
-    if (requiresSecondFactor(signIn.status)) {
+    if (outcome.action === "verification") {
+      // Password accepted — security step, not a credential failure.
+      setError(null);
       await enterVerificationStep();
       return;
     }
-
-    if (signIn.status === "needs_new_password") {
-      throw new Error("Debes restablecer tu contraseña antes de continuar.");
-    }
-
-    throw new Error("No se pudo completar el inicio de sesión. Intenta de nuevo.");
+    throw new Error(outcome.message);
   }
 
   function handleCredentialsSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -468,6 +467,9 @@ export function EmailPasswordSignInForm({
           // Clerk needs a beat after signOut before a fresh SignInFuture attempt.
           await new Promise((r) => window.setTimeout(r, 400));
           await signIn?.reset().catch(() => undefined);
+        } else if (!isSignedIn) {
+          // Clear orphan cookies that make password() fail even with a valid password.
+          expireClientUatCookiesInBrowser();
         }
 
         async function attemptPasswordSignIn() {
@@ -482,6 +484,14 @@ export function EmailPasswordSignInForm({
             emailAddress: normalizedEmail,
             password,
           });
+        }
+
+        async function recoverResidualThenRetryPassword() {
+          expireClientUatCookiesInBrowser();
+          await signOut().catch(() => null);
+          await new Promise((r) => window.setTimeout(r, 400));
+          await signIn?.reset().catch(() => undefined);
+          return attemptPasswordSignIn();
         }
 
         let result = await attemptPasswordSignIn();
@@ -508,11 +518,7 @@ export function EmailPasswordSignInForm({
             await goAfterAuth(redirectPath);
             return;
           }
-          await signIn.reset().catch(() => undefined);
-          result = await signIn.password({
-            emailAddress: normalizedEmail,
-            password,
-          });
+          result = await recoverResidualThenRetryPassword();
           const afterRetrySession = extractExistingSessionId(result);
           if (
             !clearStaleSession &&
@@ -524,14 +530,14 @@ export function EmailPasswordSignInForm({
           }
         }
 
-        const message = getSignInFlowErrorMessage(
-          result,
-          errors,
-          "Correo o contraseña incorrectos. Verifica tus datos e intenta de nuevo.",
-        );
-
         if (result.error) {
-          setError(message);
+          setError(
+            getSignInFlowErrorMessage(
+              result,
+              errors,
+              "Correo o contraseña incorrectos. Verifica tus datos e intenta de nuevo.",
+            ),
+          );
           return;
         }
 
@@ -558,6 +564,9 @@ export function EmailPasswordSignInForm({
               return;
             }
             if (signIn) {
+              expireClientUatCookiesInBrowser();
+              await signOut().catch(() => null);
+              await new Promise((r) => window.setTimeout(r, 400));
               await signIn.reset().catch(() => undefined);
               const retry = await signIn.password({
                 emailAddress: normalizedEmail,
@@ -572,6 +581,14 @@ export function EmailPasswordSignInForm({
                 await completeSignInIfReady();
                 return;
               }
+              setError(
+                getSignInFlowErrorMessage(
+                  retry,
+                  errors,
+                  "Había una sesión residual. Intenta Entrar de nuevo.",
+                ),
+              );
+              return;
             }
           } catch {
             // fall through to generic error
@@ -581,7 +598,7 @@ export function EmailPasswordSignInForm({
         setError(
           err instanceof Error
             ? err.message
-            : "Correo o contraseña incorrectos. Verifica tus datos e intenta de nuevo.",
+            : "No se pudo iniciar sesión. Intenta de nuevo.",
         );
       }
     });
@@ -924,7 +941,11 @@ export function EmailPasswordSignInForm({
         </p>
       </div>
 
-      {serverSessionActive || (isSignedIn && !clearStaleSession) ? (
+      {shouldShowExistingBrowserSessionBanner({
+        serverSessionActive,
+        isSignedIn: Boolean(isSignedIn),
+        clearStaleSession,
+      }) ? (
         <div className="space-y-2 rounded-xl border border-pragma-cyan/30 bg-pragma-soft-cyan/40 px-3 py-3 text-center">
           <p className="text-sm text-foreground">
             Ya hay una sesión en este navegador.

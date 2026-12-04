@@ -30,7 +30,6 @@ import {
 import { APP_SIGNED_OUT_LOGIN_PATH } from "@/lib/auth/auth-paths";
 import { useClientSignOut } from "@/lib/auth/use-client-sign-out";
 import { OWNER_DASHBOARD_PATH } from "@/lib/platform/constants.client";
-import { OwnerPmsEntryButton } from "@/components/owner/owner-pms-entry-button";
 import { cn } from "@/lib/utils";
 
 export type OwnerAccountMenuUser = {
@@ -158,25 +157,6 @@ export function OwnerAccountMenu({
             Infraestructura Wompi
           </Link>
         </DropdownMenuItem>
-
-        {onOwnerDashboard ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Operación
-            </DropdownMenuLabel>
-            <DropdownMenuItem
-              className="cursor-pointer p-0 focus:bg-transparent"
-              onSelect={(e) => e.preventDefault()}
-            >
-              <OwnerPmsEntryButton
-                label="Entrar al PMS (piloto)"
-                className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm"
-                idleClassName="hover:bg-accent hover:text-accent-foreground"
-              />
-            </DropdownMenuItem>
-          </>
-        ) : null}
 
         {hasOwnOrganization ? (
           <>

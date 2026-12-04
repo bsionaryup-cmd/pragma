@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BillingSubscriptionStatus } from "@prisma/client";
 import {
+  formatBogotaDateLabel,
   parseValidUntilDateInput,
   resolveTenantAccountState,
   toBogotaDateInputValue,
@@ -79,7 +80,7 @@ describe("resolveTenantAccountState", () => {
     assert.equal(state.validityKind, "trial");
   });
 
-  it("past due within grace is still accessible and exposes lock date", () => {
+  it("past due is locked immediately with no grace access", () => {
     const state = resolveTenantAccountState({
       organizationStatus: "ACTIVE",
       billing: billing({
@@ -89,9 +90,10 @@ describe("resolveTenantAccountState", () => {
       }),
       now: NOW,
     });
-    assert.equal(state.code, "PAST_DUE");
-    assert.equal(state.accessBlocked, false);
-    assert.equal(state.gracePeriodEndsAt, "2099-01-01T00:00:00.000Z");
+    assert.equal(state.code, "LOCKED");
+    assert.equal(state.accessBlocked, true);
+    assert.equal(state.billingLocked, true);
+    assert.equal(state.label, "Bloqueado por falta de pago");
   });
 
   it("locked for non-payment is reported as subscription lock", () => {
@@ -122,14 +124,16 @@ describe("resolveTenantAccountState", () => {
     assert.equal(state.accessBlocked, true);
   });
 
-  it("active with expired period awaiting cron is a warning, not blocked", () => {
+  it("active with expired period is blocked immediately without grace", () => {
     const state = resolveTenantAccountState({
       organizationStatus: "ACTIVE",
       billing: billing({ currentPeriodEnd: PAST }),
       now: NOW,
     });
     assert.equal(state.code, "ACTIVE_EXPIRED");
-    assert.equal(state.accessBlocked, false);
+    assert.equal(state.accessBlocked, true);
+    assert.equal(state.billingLocked, true);
+    assert.equal(state.label, "Bloqueado por falta de pago");
   });
 });
 
@@ -150,5 +154,12 @@ describe("valid-until date input", () => {
   it("formats ISO to Bogotá date input value", () => {
     assert.equal(toBogotaDateInputValue("2026-10-06T03:00:00.000Z"), "2026-10-05");
     assert.equal(toBogotaDateInputValue(null), "");
+  });
+
+  it("labels end-of-day Bogotá dates without +1 day drift", () => {
+    const date = parseValidUntilDateInput("2026-12-04");
+    assert.ok(date);
+    assert.equal(formatBogotaDateLabel(date), "04/12/2026");
+    assert.equal(toBogotaDateInputValue(date), "2026-12-04");
   });
 });

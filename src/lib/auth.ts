@@ -11,6 +11,7 @@ import { db } from "@/lib/db";
 import { TrialAlreadyConsumedError } from "@/lib/billing/trial-eligibility";
 import {
   ExistingAccountConflictError,
+  ensurePlatformOwnerTenancy,
   getUserByClerkId,
   mapClerkUserToPayload,
   syncClerkPublicMetadata,
@@ -109,6 +110,10 @@ export const requireDbUser = cache(async (): Promise<User> => {
   let dbUser = await fetchDbUserByClerkId(userId);
 
   if (dbUser?.isActive) {
+    // Heal Owner identity on every authenticated request so login never
+    // soft-lands the platform owner inside a tenant /panel session.
+    dbUser = await ensurePlatformOwnerTenancy(dbUser);
+
     const metadata = readPublicMetadata(sessionClaims);
     const needsMetadataSync =
       !metadata?.dbUserId ||

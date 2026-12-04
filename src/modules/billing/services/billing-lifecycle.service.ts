@@ -4,10 +4,7 @@ import {
   type BillingAccount,
 } from "@prisma/client";
 import { db } from "@/lib/db";
-import {
-  SUBSCRIPTION_CURRENCY,
-  SUBSCRIPTION_GRACE_DAYS,
-} from "@/modules/billing/domain/subscription-pricing";
+import { SUBSCRIPTION_CURRENCY } from "@/modules/billing/domain/subscription-pricing";
 import { resolveSubscriptionAmountForAccount } from "@/modules/billing/domain/subscription-property-count";
 import { ensurePaymentInvoiceForBillingInvoice } from "@/modules/billing/services/invoice.service";
 
@@ -95,16 +92,15 @@ export async function reconcileBillingLifecycle(
     account.currentPeriodEnd &&
     account.currentPeriodEnd.getTime() < now
   ) {
-    const graceEnds = new Date(now + SUBSCRIPTION_GRACE_DAYS * 24 * 60 * 60 * 1000);
     const renewalLabel = account.currentPeriodEnd.toLocaleDateString("es-CO", {
       dateStyle: "medium",
     });
     const updated = await db.billingAccount.update({
       where: { id: billingAccountId },
       data: {
-        status: BillingSubscriptionStatus.PAST_DUE,
-        gracePeriodEndsAt: graceEnds,
-        billingLockedAt: null,
+        status: BillingSubscriptionStatus.LOCKED,
+        gracePeriodEndsAt: null,
+        billingLockedAt: new Date(),
       },
     });
 
@@ -115,20 +111,17 @@ export async function reconcileBillingLifecycle(
     return updated;
   }
 
+  // Legacy PAST_DUE (antigua gracia): bloquear de inmediato, sin días extra.
   if (account.status === BillingSubscriptionStatus.PAST_DUE) {
     await ensureOpenSubscriptionInvoice(billingAccountId);
-
-    const graceExpired =
-      account.gracePeriodEndsAt && account.gracePeriodEndsAt.getTime() < now;
-    if (graceExpired) {
-      return db.billingAccount.update({
-        where: { id: billingAccountId },
-        data: {
-          status: BillingSubscriptionStatus.LOCKED,
-          billingLockedAt: new Date(),
-        },
-      });
-    }
+    return db.billingAccount.update({
+      where: { id: billingAccountId },
+      data: {
+        status: BillingSubscriptionStatus.LOCKED,
+        gracePeriodEndsAt: null,
+        billingLockedAt: new Date(),
+      },
+    });
   }
 
   return account;
@@ -153,11 +146,7 @@ export function accountNeedsLifecycleReconciliation(account: BillingAccount): bo
     return true;
   }
 
-  if (
-    account.status === BillingSubscriptionStatus.PAST_DUE &&
-    account.gracePeriodEndsAt &&
-    account.gracePeriodEndsAt.getTime() < now
-  ) {
+  if (account.status === BillingSubscriptionStatus.PAST_DUE) {
     return true;
   }
 
