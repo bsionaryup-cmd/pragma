@@ -103,6 +103,7 @@ const isPublicRoute = createRouteMatcher([
   "/stay/(.*)",
   "/m/(.*)",
   "/landing-product-screenshot-preview",
+  "/thiago-david",
   "/urbanovaloft",
   "/urbanovaloft/(.*)",
   "/api/web-builder(.*)",

@@ -1,0 +1,458 @@
+/* Isolated styles for /thiago-david — do not import outside this route. */
+
+.td-page {
+  --td-sky: #c9e7f7;
+  --td-sky-soft: #e4f4fc;
+  --td-navy: #1e3a5f;
+  --td-blue: #4a9fd8;
+  --td-shadow: 0 10px 36px rgba(70, 130, 170, 0.14);
+
+  position: relative;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  /* Soft pastel sky matching the card — no flat/deep blue field */
+  background: linear-gradient(
+    180deg,
+    var(--td-sky-soft) 0%,
+    var(--td-sky) 55%,
+    #d5eef8 100%
+  );
+  color: var(--td-navy);
+  overflow-x: hidden;
+}
+
+/* Soft ambient sparkles in the page chrome only — never over the card art */
+.td-page::before,
+.td-page::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.td-page::before {
+  background:
+    radial-gradient(circle at 12% 18%, rgba(255, 255, 255, 0.55) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 88% 22%, rgba(255, 255, 255, 0.45) 0 1.2px, transparent 2.2px),
+    radial-gradient(circle at 18% 72%, rgba(255, 255, 255, 0.4) 0 1.4px, transparent 2.4px),
+    radial-gradient(circle at 82% 78%, rgba(255, 255, 255, 0.5) 0 1.3px, transparent 2.3px);
+  animation: td-sparkle-a 7.5s ease-in-out infinite;
+}
+
+.td-page::after {
+  background:
+    radial-gradient(circle at 8% 42%, rgba(255, 255, 255, 0.35) 0 1px, transparent 2px),
+    radial-gradient(circle at 92% 48%, rgba(255, 255, 255, 0.4) 0 1.1px, transparent 2.1px),
+    radial-gradient(circle at 50% 8%, rgba(255, 255, 255, 0.3) 0 1.2px, transparent 2.2px);
+  animation: td-sparkle-b 9.5s ease-in-out 1.2s infinite;
+}
+
+.td-shell {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  max-width: 100vw;
+  min-height: 100dvh;
+  padding: 0.5rem 0.5rem 1rem;
+  box-sizing: border-box;
+}
+
+.td-card-wrap {
+  position: relative;
+  /* Mobile: use nearly full available width */
+  width: min(100%, 100vw - 1rem);
+  margin-inline: auto;
+  opacity: 0;
+  transform: scale(0.985);
+  animation: td-enter 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  filter: drop-shadow(var(--td-shadow));
+}
+
+.td-card-stage {
+  position: relative;
+  width: 100%;
+  isolation: isolate;
+  background: transparent;
+}
+
+.td-card-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  vertical-align: middle;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Soft whole-card float */
+.td-card-stage.td-float {
+  animation: td-float-soft 12s ease-in-out 0.85s infinite;
+}
+
+/* Silhouette overlays — positions via inline styles from manifest */
+.td-motion-layers {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.td-motion {
+  position: absolute;
+  display: block;
+  height: auto;
+  max-width: none;
+  user-select: none;
+  will-change: transform;
+}
+
+.td-motion-balloon-left {
+  transform-origin: 50% 100%;
+  animation: td-balloon-drift 7.5s ease-in-out 0.6s infinite;
+}
+
+.td-motion-balloon-right {
+  transform-origin: 50% 100%;
+  animation: td-balloon-drift 8.4s ease-in-out 1.3s infinite reverse;
+}
+
+.td-motion-bunting-left {
+  transform-origin: 5% 0%;
+  animation: td-breeze 6.8s ease-in-out 0.4s infinite;
+}
+
+.td-motion-bunting-right {
+  transform-origin: 95% 0%;
+  animation: td-breeze 7.2s ease-in-out 1s infinite reverse;
+}
+
+.td-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+
+/*
+ * Countdown: localized masks over baked-in PNG digits + live values on top.
+ * Coordinates measured from the canonical asset (682×1024) digit glyphs.
+ * Does not rebuild casillas, labels, separators, or title.
+ */
+.td-countdown-digits {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.td-digit {
+  /*
+   * Full casilla replacement — fill/bevel sampled from tarjeta.jpg (682×1024).
+   * Slightly expanded vs glyph bbox so anti-aliased edges and bottom lip are covered.
+   */
+  --td-digit-fill-top: #4a96dc;
+  --td-digit-fill-mid: #3483c8;
+  --td-digit-fill-bottom: #1f6aad;
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-sizing: border-box;
+  /* ~8px on 682×1024 → ~11% width / ~24% height — avoid over-rounding that exposes PNG lip */
+  border-radius: 11% / 24%;
+  background: linear-gradient(
+    180deg,
+    var(--td-digit-fill-top) 0%,
+    var(--td-digit-fill-mid) 55%,
+    var(--td-digit-fill-bottom) 100%
+  );
+  container-type: size;
+}
+
+/* Opaque fill layer — ensures baked-in PNG digits/edges are fully covered */
+.td-digit-mask {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    var(--td-digit-fill-top) 0%,
+    var(--td-digit-fill-mid) 55%,
+    var(--td-digit-fill-bottom) 100%
+  );
+  border-radius: inherit;
+  z-index: 0;
+}
+
+.td-digit-value {
+  position: relative;
+  z-index: 1;
+  color: #ffffff;
+  font-weight: 700;
+  /* Prior 55cqh + ~15% */
+  font-size: 66cqh;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  text-align: center;
+  user-select: none;
+}
+
+.td-digit-value.td-digit-tick {
+  animation: td-digit-pop 0.45s ease-out;
+}
+
+/*
+ * Outer bounds of the four printed casillas on canonical 682×1024.
+ * Height extended to cover the dark bottom lip visible in user screenshots;
+ * bottom stays just above DÍAS/HORAS/MINUTOS/SEGUNDOS (~64.5%+).
+ */
+.td-digit-days {
+  left: 21.35%;
+  width: 11.25%;
+  top: 61.95%;
+  height: 3.4%;
+}
+
+.td-digit-hours {
+  left: 36%;
+  width: 12.15%;
+  top: 61.95%;
+  height: 3.4%;
+}
+
+.td-digit-minutes {
+  left: 51.55%;
+  width: 12.15%;
+  top: 61.95%;
+  height: 3.4%;
+}
+
+.td-digit-seconds {
+  left: 67.1%;
+  width: 12%;
+  top: 61.95%;
+  height: 3.4%;
+}
+
+/* Event-day / after messages stay within the digit row only */
+.td-countdown-message {
+  position: absolute;
+  left: 21.35%;
+  width: 57.75%;
+  top: 61.95%;
+  height: 3.4%;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: clamp(0.4rem, 1.4vw, 0.62rem);
+  font-weight: 600;
+  line-height: 1.1;
+  color: #ffffff;
+  background: linear-gradient(180deg, #4a96dc 0%, #3483c8 55%, #1f6aad 100%);
+  border-radius: 11% / 24%;
+  padding: 0 0.3rem;
+  box-sizing: border-box;
+}
+
+/* Transparent hit areas aligned to the printed buttons on the card. */
+.td-hotspot {
+  position: absolute;
+  display: block;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  text-decoration: none;
+  color: transparent;
+  font-size: 0;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 0.22s ease,
+    background 0.22s ease,
+    box-shadow 0.22s ease;
+}
+
+.td-hotspot:hover,
+.td-hotspot:active {
+  transform: scale(1.025);
+  background: rgba(74, 159, 216, 0.1);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+.td-hotspot:focus-visible {
+  outline: 2px solid var(--td-blue);
+  outline-offset: 2px;
+  background: rgba(74, 159, 216, 0.12);
+}
+
+/* Calibrated to WhatsApp icons + button capsules on the canonical asset (682×1024). */
+.td-hotspot-mama {
+  left: 11%;
+  width: 37%;
+  top: 73.9%;
+  height: 5.6%;
+}
+
+.td-hotspot-papa {
+  left: 52%;
+  width: 37%;
+  top: 73.9%;
+  height: 5.6%;
+}
+
+.td-hotspot-maps {
+  left: 34%;
+  width: 39%;
+  top: 81.8%;
+  height: 4.4%;
+}
+
+.td-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@keyframes td-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.985) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes td-float-soft {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  33% {
+    transform: translate3d(0.4px, -1.8px, 0);
+  }
+  66% {
+    transform: translate3d(-0.4px, -0.8px, 0);
+  }
+}
+
+/* Noticeable but tiny — stays inside soft-patch travel budget */
+@keyframes td-balloon-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-0.8deg);
+  }
+  40% {
+    transform: translate3d(1.2%, -2.4%, 0) rotate(1.1deg);
+  }
+  70% {
+    transform: translate3d(-0.8%, -1.2%, 0) rotate(-0.4deg);
+  }
+}
+
+@keyframes td-breeze {
+  0%,
+  100% {
+    transform: rotate(0deg) skewX(0deg);
+  }
+  30% {
+    transform: rotate(1.4deg) skewX(1.1deg);
+  }
+  70% {
+    transform: rotate(-1.6deg) skewX(-1.2deg);
+  }
+}
+
+@keyframes td-sparkle-a {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+@keyframes td-sparkle-b {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes td-digit-pop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (min-width: 640px) {
+  .td-shell {
+    padding: 1.5rem 1.25rem 2rem;
+    justify-content: center;
+  }
+
+  .td-card-wrap {
+    /* Moderately larger on desktop; aspect ratio preserved */
+    width: min(94vw, 52rem);
+  }
+}
+
+@media (min-width: 1024px) {
+  .td-card-wrap {
+    width: min(90vw, 56rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .td-card-wrap,
+  .td-card-stage.td-float,
+  .td-motion,
+  .td-digit-value.td-digit-tick,
+  .td-page::before,
+  .td-page::after {
+    animation: none !important;
+  }
+
+  .td-page::before,
+  .td-page::after {
+    opacity: 0.35;
+  }
+
+  .td-hotspot {
+    transition: none;
+  }
+
+  .td-hotspot:hover,
+  .td-hotspot:active {
+    transform: none;
+  }
+
+  .td-card-wrap {
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "width": 682,
+  "height": 1024,
+  "layers": [
+    {
+      "id": "bunting-left",
+      "src": "/thiago-david/layers/bunting-left.png",
+      "left": "0.000%",
+      "top": "0.000%",
+      "width": "32.258%",
+      "height": "9.277%",
+      "mode": "bunting",
+      "motionPad": 8,
+      "coreRatio": 0.291,
+      "px": {
+        "left": 0,
+        "top": 0,
+        "width": 220,
+        "height": 95
+      }
+    },
+    {
+      "id": "bunting-right",
+      "src": "/thiago-david/layers/bunting-right.png",
+      "left": "67.449%",
+      "top": "0.000%",
+      "width": "32.551%",
+      "height": "9.570%",
+      "mode": "bunting",
+      "motionPad": 8,
+      "coreRatio": 0.329,
+      "px": {
+        "left": 460,
+        "top": 0,
+        "width": 222,
+        "height": 98
+      }
+    },
+    {
+      "id": "balloon-left",
+      "src": "/thiago-david/layers/balloon-left.png",
+      "left": "0.000%",
+      "top": "9.766%",
+      "width": "21.261%",
+      "height": "18.066%",
+      "mode": "balloon",
+      "motionPad": 10,
+      "coreRatio": 0.149,
+      "px": {
+        "left": 0,
+        "top": 100,
+        "width": 145,
+        "height": 185
+      }
+    },
+    {
+      "id": "balloon-right",
+      "src": "/thiago-david/layers/balloon-right.png",
+      "left": "78.446%",
+      "top": "9.277%",
+      "width": "21.554%",
+      "height": "18.555%",
+      "mode": "balloon",
+      "motionPad": 10,
+      "coreRatio": 0.149,
+      "px": {
+        "left": 535,
+        "top": 95,
+        "width": 147,
+        "height": 190
+      }
+    }
+  ]
+}
