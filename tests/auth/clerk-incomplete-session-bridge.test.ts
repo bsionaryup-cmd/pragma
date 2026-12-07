@@ -46,6 +46,17 @@ describe("resolveIncompleteSessionBridge", () => {
     );
   });
 
+  it("pass-through on public invitation even with a stale Clerk cookie", () => {
+    assert.deepEqual(resolveIncompleteSessionBridge("/thiago-david", ""), {
+      action: "pass-through",
+      marker: "public-route-pass",
+    });
+    assert.equal(
+      resolveIncompleteSessionBridge("/thiago-david/", "").action,
+      "pass-through",
+    );
+  });
+
   it("uses unified /login for owner-dashboard paths", () => {
     const d = resolveIncompleteSessionBridge("/owner-dashboard", "");
     assert.equal(d.action, "redirect");

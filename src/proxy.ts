@@ -104,6 +104,7 @@ const isPublicRoute = createRouteMatcher([
   "/m/(.*)",
   "/landing-product-screenshot-preview",
   "/thiago-david",
+  "/thiago-david/(.*)",
   "/urbanovaloft",
   "/urbanovaloft/(.*)",
   "/api/web-builder(.*)",
@@ -227,7 +228,7 @@ function rewriteClerkFapiHandshakeLocation(
       }
 
       const pass = forwardWithPathname(request, request.nextUrl.pathname);
-      pass.headers.set("x-pragma-clerk-handshake-bypass", "auth-surface-pass");
+      pass.headers.set("x-pragma-clerk-handshake-bypass", decision.marker);
       pass.headers.set("cache-control", "no-store");
       expireStaleClientUatCookies(pass, request);
       return pass;

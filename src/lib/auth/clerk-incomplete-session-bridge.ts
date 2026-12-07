@@ -13,7 +13,7 @@ import { APP_LOGIN_PATH } from "@/lib/auth/auth-paths";
 export type IncompleteSessionBridgeDecision =
   | {
       action: "pass-through";
-      marker: "auth-surface-pass";
+      marker: "auth-surface-pass" | "public-route-pass";
     }
   | {
       action: "redirect";
@@ -38,6 +38,11 @@ function isAuthSurfacePath(pathname: string): boolean {
   );
 }
 
+/** Guest pages that must never bounce to login on a stale Clerk cookie. */
+function isAnonymousPublicPath(pathname: string): boolean {
+  return pathname === "/thiago-david" || pathname.startsWith("/thiago-david/");
+}
+
 /**
  * Decide how to handle handshake reason `client-uat-but-no-session-token`.
  */
@@ -47,6 +52,10 @@ export function resolveIncompleteSessionBridge(
 ): IncompleteSessionBridgeDecision {
   if (isAuthSurfacePath(pathname)) {
     return { action: "pass-through", marker: "auth-surface-pass" };
+  }
+
+  if (isAnonymousPublicPath(pathname)) {
+    return { action: "pass-through", marker: "public-route-pass" };
   }
 
   const rawPath = `${pathname}${search}` || "/panel";
