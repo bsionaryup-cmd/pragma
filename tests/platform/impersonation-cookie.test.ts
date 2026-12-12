@@ -10,7 +10,9 @@ describe("impersonation cookie", () => {
     const {
       createImpersonationCookieValue,
       parseImpersonationCookieValue,
-    } = await import("@/lib/platform/impersonation-cookie");
+      requestHasValidImpersonationCookie,
+      PLATFORM_IMPERSONATION_COOKIE_NAME,
+    } = await import("@/lib/platform/impersonation-cookie.shared");
 
     const sessionId = "cm_test_impersonation_session_001";
     const raw = createImpersonationCookieValue(sessionId);
@@ -18,6 +20,20 @@ describe("impersonation cookie", () => {
     assert.equal(parseImpersonationCookieValue(raw), sessionId);
     assert.equal(parseImpersonationCookieValue(`${sessionId}.deadbeef`), null);
     assert.equal(parseImpersonationCookieValue(undefined), null);
+
+    assert.equal(
+      requestHasValidImpersonationCookie(
+        `${PLATFORM_IMPERSONATION_COOKIE_NAME}=${raw}; Path=/`,
+      ),
+      true,
+    );
+    assert.equal(
+      requestHasValidImpersonationCookie(
+        `${PLATFORM_IMPERSONATION_COOKIE_NAME}=${sessionId}.deadbeef`,
+      ),
+      false,
+    );
+    assert.equal(requestHasValidImpersonationCookie(null), false);
   });
 });
 
@@ -27,7 +43,7 @@ describe("platform owner API auth errors", () => {
       PlatformOwnerUnauthorizedError,
       PlatformOwnerForbiddenError,
       platformOwnerErrorResponse,
-    } = await import("@/lib/platform/require-platform-owner");
+    } = await import("@/lib/platform/platform-owner-api-errors");
 
     const unauthorized = platformOwnerErrorResponse(
       new PlatformOwnerUnauthorizedError(),
@@ -43,5 +59,26 @@ describe("platform owner API auth errors", () => {
       new Error("Acceso denegado: se requiere rol SUPER_ADMIN_OWNER"),
     );
     assert.equal(denied.status, 403);
+  });
+
+  it("heals owner tenancy before enforcing platform role", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const source = readFileSync(
+      join(process.cwd(), "src/lib/platform/require-platform-owner.ts"),
+      "utf8",
+    );
+    assert.match(source, /ensurePlatformOwnerTenancy/);
+    assert.match(source, /getUserByClerkId/);
+  });
+});
+
+describe("proxy impersonation RBAC bypass", () => {
+  it("skips claim RBAC when impersonation cookie is valid", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const source = readFileSync(join(process.cwd(), "src/proxy.ts"), "utf8");
+    assert.match(source, /requestHasValidImpersonationCookie/);
+    assert.match(source, /if \(impersonating\)/);
   });
 });

@@ -56,7 +56,7 @@ describe("owner escape hatch wiring", () => {
     assert.match(source, /ensurePlatformOwnerTenancy/);
   });
 
-  it("ensurePlatformOwnerTenancy restores SUPER_ADMIN_OWNER and clears tenant org", () => {
+  it("ensurePlatformOwnerTenancy restores SUPER_ADMIN_OWNER, ADMIN RBAC, and clears tenant org", () => {
     const source = readFileSync(
       join(process.cwd(), "src/services/users/user.service.ts"),
       "utf8",
@@ -64,6 +64,8 @@ describe("owner escape hatch wiring", () => {
     assert.match(source, /platformRole:\s*desiredRole/);
     assert.match(source, /organizationId:\s*null/);
     assert.match(source, /isAccountOwner:\s*false/);
+    assert.match(source, /role:\s*"ADMIN"/);
+    assert.match(source, /user\.role !== "ADMIN"/);
   });
 
   it("PMS sidebar menu exposes Owner Dashboard for platform owners", () => {

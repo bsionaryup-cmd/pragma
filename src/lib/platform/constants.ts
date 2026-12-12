@@ -11,6 +11,7 @@ export const PLATFORM_IMPERSONATION_TTL_MS = Number(
   process.env.PLATFORM_IMPERSONATION_TTL_MS ?? 2 * 60 * 60 * 1000,
 );
 
+/** Cookie name — keep in sync with impersonation-cookie.shared.ts (Edge). */
 export const PLATFORM_IMPERSONATION_COOKIE = "pragma_platform_impersonation";
 
 export const OWNER_DASHBOARD_PATH = "/owner-dashboard";

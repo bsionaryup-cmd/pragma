@@ -22,6 +22,7 @@ import {
   OWNER_LOGIN_PATH,
   PLATFORM_OWNER_API_PREFIX,
 } from "@/lib/platform/middleware-paths";
+import { requestHasValidImpersonationCookie } from "@/lib/platform/impersonation-cookie.shared";
 
 /** Server Actions use `Next-Action`; a 302/401 from middleware breaks Flight. */
 function isNextServerAction(request: NextRequest): boolean {
@@ -370,18 +371,32 @@ const clerkHandler = clerkMiddleware(async (auth, request) => {
     return NextResponse.redirect(signInUrl);
   }
 
-  // WEB BUILDER draft preview: signed-in + website:read only.
+  // Owner impersonation elevates to ADMIN in Node (tenant-context). Edge proxy
+  // only sees Clerk claim roles — skip claim RBAC when the HMAC cookie is valid
+  // so Owner → tenant never false-401s as RECEPTIONIST. Server still verifies
+  // the active impersonation session before serving tenant data.
+  const impersonating = requestHasValidImpersonationCookie(
+    request.headers.get("cookie"),
+  );
+
+  // WEB BUILDER draft preview: signed-in + website:read (or active impersonation).
   if (pathname.startsWith("/w/") && pathname.endsWith("/preview")) {
-    const permission = getRequiredPermissionForPath("/web-builder");
-    const previewRole = getRoleFromSessionClaims(authState.sessionClaims);
-    if (!previewRole || !permission || !hasPermission(previewRole, permission)) {
-      const url = new URL("/unauthorized", request.url);
-      return NextResponse.redirect(url);
+    if (!impersonating) {
+      const permission = getRequiredPermissionForPath("/web-builder");
+      const previewRole = getRoleFromSessionClaims(authState.sessionClaims);
+      if (!previewRole || !permission || !hasPermission(previewRole, permission)) {
+        const url = new URL("/unauthorized", request.url);
+        return NextResponse.redirect(url);
+      }
     }
     return forwardWithPathname(request, pathname);
   }
 
   if (!isProtectedDashboardPath(pathname)) {
+    return forwardWithPathname(request, pathname);
+  }
+
+  if (impersonating) {
     return forwardWithPathname(request, pathname);
   }
 

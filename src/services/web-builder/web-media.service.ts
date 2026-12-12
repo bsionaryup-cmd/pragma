@@ -288,8 +288,51 @@ export async function deleteTenantWebMedia(mediaId: string) {
     where: { id: mediaId, organizationId },
   });
   if (!row) throw new Error("Medio no encontrado");
+  const propertyId = row.propertyId;
   await db.tenantWebMedia.delete({ where: { id: row.id } });
+  if (propertyId) {
+    await syncSitePropertyCoverFromGallery(propertyId);
+  }
   return { ok: true as const };
+}
+
+/**
+ * First gallery photo (by sortOrder) becomes the lodging cover on the site
+ * link and property record — so Airbnb import covers no longer stick on top.
+ */
+export async function syncSitePropertyCoverFromGallery(propertyId: string) {
+  const organizationId = await requireOrgId();
+  const property = await db.property.findFirst({
+    where: { id: propertyId, organizationId },
+    select: { id: true },
+  });
+  if (!property) return { coverUrl: null as string | null };
+
+  const first = await db.tenantWebMedia.findFirst({
+    where: {
+      organizationId,
+      propertyId,
+      category: { in: [WebMediaCategory.PROPERTY, WebMediaCategory.GALLERY] },
+    },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    select: { url: true },
+  });
+
+  const coverUrl = first?.url?.trim() || null;
+
+  await db.tenantWebSiteProperty.updateMany({
+    where: { propertyId, site: { organizationId } },
+    data: { customCoverUrl: coverUrl },
+  });
+
+  if (coverUrl) {
+    await db.property.update({
+      where: { id: propertyId },
+      data: { coverImageUrl: coverUrl },
+    });
+  }
+
+  return { coverUrl };
 }
 
 export async function reorderTenantWebMedia(
@@ -301,7 +344,7 @@ export async function reorderTenantWebMedia(
   const ids = updates.map((u) => u.id);
   const rows = await db.tenantWebMedia.findMany({
     where: { organizationId, id: { in: ids } },
-    select: { id: true },
+    select: { id: true, propertyId: true },
   });
   if (rows.length !== ids.length) {
     throw new Error("Algunos medios no pertenecen a la organización");
@@ -315,6 +358,17 @@ export async function reorderTenantWebMedia(
       }),
     ),
   );
+
+  const propertyIds = [
+    ...new Set(
+      rows
+        .map((row) => row.propertyId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  for (const propertyId of propertyIds) {
+    await syncSitePropertyCoverFromGallery(propertyId);
+  }
 
   return { updated: updates.length };
 }
@@ -349,7 +403,7 @@ export async function setTenantWebMediaAsPropertyCover(input: {
   const [media, link] = await Promise.all([
     db.tenantWebMedia.findFirst({
       where: { id: input.mediaId, organizationId },
-      select: { url: true, propertyId: true },
+      select: { id: true, url: true, propertyId: true },
     }),
     db.tenantWebSiteProperty.findFirst({
       where: { id: input.propertyLinkId, site: { organizationId } },
@@ -363,11 +417,48 @@ export async function setTenantWebMediaAsPropertyCover(input: {
     throw new Error("El medio no pertenece a esta propiedad");
   }
 
-  const updated = await db.tenantWebSiteProperty.update({
+  const propertyId = media.propertyId ?? link.propertyId;
+
+  // Move selected photo to front so gallery order matches cover.
+  const siblings = await db.tenantWebMedia.findMany({
+    where: {
+      organizationId,
+      propertyId,
+      category: { in: [WebMediaCategory.PROPERTY, WebMediaCategory.GALLERY] },
+    },
+    select: { id: true },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+  });
+  const orderedIds = [
+    media.id,
+    ...siblings.map((row) => row.id).filter((id) => id !== media.id),
+  ];
+  await db.$transaction(
+    orderedIds.map((id, index) =>
+      db.tenantWebMedia.update({
+        where: { id },
+        data: { sortOrder: index },
+      }),
+    ),
+  );
+
+  if (!media.propertyId) {
+    await db.tenantWebMedia.update({
+      where: { id: media.id },
+      data: {
+        propertyId,
+        category: WebMediaCategory.PROPERTY,
+      },
+    });
+  }
+
+  await syncSitePropertyCoverFromGallery(propertyId);
+
+  const updated = await db.tenantWebSiteProperty.findFirst({
     where: { id: link.id },
-    data: { customCoverUrl: media.url },
     select: { id: true, customCoverUrl: true },
   });
+  if (!updated) throw new Error("Enlace de alojamiento no encontrado");
 
   return updated;
 }

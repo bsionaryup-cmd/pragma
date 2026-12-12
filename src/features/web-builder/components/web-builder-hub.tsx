@@ -3,19 +3,15 @@
 import { WebSiteStatus } from "@prisma/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import {
   archiveWebPageAction,
-  createWebMediaAction,
   createWebPageAction,
   deleteWebPageAction,
   importFromPropertiesAction,
   importWebMediaJsonAction,
   importWebMediaZipAction,
   loadWebBuilderHubAction,
-  reorderWebMediaAction,
-  setWebMediaHeroAction,
-  setWebMediaPropertyCoverAction,
   setWebSiteStatusAction,
   updateSitePropertyLinkAction,
   updateWebPageAction,
@@ -23,8 +19,11 @@ import {
   type WebBuilderHubMedia,
   type WebBuilderHubSite,
 } from "@/features/web-builder/actions/web-builder.actions";
+import { OriginalImageUpload } from "@/features/web-builder/components/original-image-upload";
+import { PropertyGalleryEditor } from "@/features/web-builder/components/property-gallery-editor";
 import { parseHostProfile } from "@/lib/web-builder/host-profile";
 import { isProtectedHomePageSlug } from "@/lib/web-builder/protected-home-page";
+import { PROPERTY_GALLERY_MAX_PHOTOS } from "@/lib/web-builder/web-media-upload-limits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,30 +31,28 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
-const SECTIONS = [
-  { id: "overview", label: "Sitio web" },
-  { id: "design", label: "Diseño" },
-  { id: "pages", label: "Páginas" },
+/** Primary pragmatic flow for designing the public site. */
+const PRIMARY_SECTIONS = [
+  { id: "hero", label: "Hero y marca" },
   { id: "lodging", label: "Alojamientos" },
   { id: "content", label: "Contenido" },
+  { id: "publish", label: "Publicar" },
+] as const;
+
+/** Hidden from tenant by default — keep code paths for ops / Owner. */
+const ADVANCED_SECTIONS = [
+  { id: "overview", label: "Resumen" },
+  { id: "design", label: "Colores" },
+  { id: "pages", label: "Páginas" },
   { id: "import", label: "Importar" },
   { id: "booking", label: "Reservas" },
   { id: "config", label: "Configuración" },
   { id: "seo", label: "SEO" },
-  { id: "publish", label: "Publicación" },
 ] as const;
 
-type SectionId = (typeof SECTIONS)[number]["id"];
-
-const NEW_MEDIA_CATEGORIES = [
-  { value: "GALLERY", label: "Galería" },
-  { value: "HERO", label: "Hero" },
-  { value: "LOCATION", label: "Ubicación" },
-  { value: "PROPERTY", label: "Alojamiento" },
-  { value: "OTHER", label: "Otra" },
-] as const;
-
-type NewMediaCategory = (typeof NEW_MEDIA_CATEGORIES)[number]["value"];
+type SectionId =
+  | (typeof PRIMARY_SECTIONS)[number]["id"]
+  | (typeof ADVANCED_SECTIONS)[number]["id"];
 
 /** "cita | nombre" per line -> testimonials (blank/invalid lines dropped). */
 function parseTestimonialLines(
@@ -87,7 +84,8 @@ export function WebBuilderHub({
   const router = useRouter();
   const [site, setSite] = useState(initialSite);
   const [media, setMedia] = useState(initialMedia);
-  const [section, setSection] = useState<SectionId>("overview");
+  const [section, setSection] = useState<SectionId>("hero");
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -131,21 +129,58 @@ export function WebBuilderHub({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <HubPageHeader site={site} />
+      <HubPageHeader
+        site={site}
+        previewHref={previewHref}
+        publicHref={publicHref}
+      />
 
-      <div className="flex flex-wrap gap-2 border-b border-border px-4 py-3 md:px-6">
-        {SECTIONS.map((item) => (
+      <div className="space-y-2 border-b border-border px-4 py-3 md:px-6">
+        <div className="flex flex-wrap gap-2">
+          {PRIMARY_SECTIONS.map((item) => (
+            <Button
+              key={item.id}
+              type="button"
+              size="sm"
+              variant={section === item.id ? "default" : "outline"}
+              className="rounded-sm text-xs"
+              onClick={() => setSection(item.id)}
+            >
+              {item.label}
+            </Button>
+          ))}
           <Button
-            key={item.id}
             type="button"
             size="sm"
-            variant={section === item.id ? "default" : "outline"}
-            className="rounded-sm text-xs"
-            onClick={() => setSection(item.id)}
+            variant="ghost"
+            className="rounded-sm text-xs text-muted-foreground"
+            onClick={() => setShowAdvanced((value) => !value)}
           >
-            {item.label}
+            {showAdvanced ? "Ocultar opciones técnicas" : "Opciones técnicas"}
           </Button>
-        ))}
+        </div>
+        {showAdvanced ? (
+          <div className="space-y-2">
+            <p className="text-[11px] text-muted-foreground">
+              Solo para operación avanzada. El tenant no necesita estas pantallas
+              para publicar el sitio.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {ADVANCED_SECTIONS.map((item) => (
+                <Button
+                  key={item.id}
+                  type="button"
+                  size="sm"
+                  variant={section === item.id ? "secondary" : "outline"}
+                  className="rounded-sm text-xs"
+                  onClick={() => setSection(item.id)}
+                >
+                  {item.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 md:p-6">
@@ -153,6 +188,19 @@ export function WebBuilderHub({
           <p className="mb-3 text-sm text-emerald-700">{message}</p>
         ) : null}
         {error ? <p className="mb-3 text-sm text-destructive">{error}</p> : null}
+
+        {section === "hero" ? (
+          <HeroBrandSection
+            site={site}
+            canManage={canManage}
+            pending={pending}
+            previewHref={previewHref}
+            onSave={runSave}
+            onRefresh={refreshHub}
+            onError={setError}
+            onMessage={setMessage}
+          />
+        ) : null}
 
         {section === "overview" ? (
           <OverviewSection
@@ -164,7 +212,15 @@ export function WebBuilderHub({
         ) : null}
 
         {section === "design" ? (
-          <DesignSection site={site} canManage={canManage} pending={pending} onSave={runSave} />
+          <DesignSection
+            site={site}
+            canManage={canManage}
+            pending={pending}
+            onSave={runSave}
+            onRefresh={refreshHub}
+            onError={setError}
+            onMessage={setMessage}
+          />
         ) : null}
 
         {section === "pages" ? (
@@ -181,17 +237,18 @@ export function WebBuilderHub({
         {section === "lodging" ? (
           <LodgingSection
             site={site}
+            media={media}
             canManage={canManage}
             pending={pending}
             onRefresh={refreshHub}
             onError={setError}
+            onMessage={setMessage}
           />
         ) : null}
 
         {section === "content" ? (
           <ContentSection
             site={site}
-            media={media}
             canManage={canManage}
             pending={pending}
             onSave={runSave}
@@ -235,6 +292,8 @@ export function WebBuilderHub({
             site={site}
             canManage={canManage}
             pending={pending}
+            previewHref={previewHref}
+            publicHref={publicHref}
             onStatus={async (status) => {
               if (!canManage) return;
               const result = await setWebSiteStatusAction({ status });
@@ -275,16 +334,38 @@ function PageStatusBadge({ status }: { status: WebSiteStatus }) {
   );
 }
 
-function HubPageHeader({ site }: { site: WebBuilderHubSite }) {
+function HubPageHeader({
+  site,
+  previewHref,
+  publicHref,
+}: {
+  site: WebBuilderHubSite;
+  previewHref: string;
+  publicHref: string;
+}) {
   return (
     <HubHeaderRoot>
       <div>
         <h1 className="text-xl font-semibold tracking-tight">Web Builder</h1>
         <p className="text-sm text-muted-foreground">
-          Sitio público · {site.siteName}
+          Diseña el sitio · {site.siteName}
         </p>
       </div>
-      <Badge variant="secondary">{site.status}</Badge>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button asChild variant="outline" size="sm" className="rounded-sm">
+          <Link href={previewHref} target="_blank">
+            Vista previa
+          </Link>
+        </Button>
+        {site.status === WebSiteStatus.PUBLISHED ? (
+          <Button asChild size="sm" className="rounded-sm">
+            <Link href={publicHref} target="_blank">
+              Sitio público
+            </Link>
+          </Button>
+        ) : null}
+        <Badge variant="secondary">{site.status}</Badge>
+      </div>
     </HubHeaderRoot>
   );
 }
@@ -339,18 +420,106 @@ function OverviewSection({
   );
 }
 
+function HeroBrandSection({
+  site,
+  canManage,
+  pending,
+  previewHref,
+  onSave,
+  onRefresh,
+  onError,
+  onMessage,
+}: {
+  site: WebBuilderHubSite;
+  canManage: boolean;
+  pending: boolean;
+  previewHref: string;
+  onSave: (payload: Record<string, unknown>) => void;
+  onRefresh: () => Promise<void>;
+  onError: (msg: string) => void;
+  onMessage: (msg: string) => void;
+}) {
+  const [heroTitle, setHeroTitle] = useState(site.heroTitle ?? "");
+  const [heroSubtitle, setHeroSubtitle] = useState(site.heroSubtitle ?? "");
+  const [siteName, setSiteName] = useState(site.siteName);
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-8">
+      <div className="rounded-md border border-border bg-muted/20 p-4 text-sm text-muted-foreground">
+        Sube logo y foto hero en calidad original, edita el texto y revisa con{" "}
+        <Link href={previewHref} target="_blank" className="underline underline-offset-2">
+          vista previa
+        </Link>
+        .
+      </div>
+
+      <OriginalImageUpload
+        label="Logo del sitio"
+        assign="logo"
+        canManage={canManage}
+        previewUrl={site.logoUrl}
+        onError={onError}
+        onUploaded={async () => {
+          onMessage("Logo actualizado (archivo original)");
+          await onRefresh();
+        }}
+      />
+
+      <OriginalImageUpload
+        label="Imagen hero"
+        assign="hero"
+        canManage={canManage}
+        previewUrl={site.heroImageUrl}
+        onError={onError}
+        onUploaded={async () => {
+          onMessage("Hero actualizado (archivo original)");
+          await onRefresh();
+        }}
+      />
+
+      <SectionForm
+        title="Textos del hero"
+        onSubmit={() =>
+          onSave({
+            siteName: siteName.trim() || site.siteName,
+            heroTitle: heroTitle || null,
+            heroSubtitle: heroSubtitle || null,
+          })
+        }
+        canManage={canManage}
+        pending={pending}
+      >
+        <Field label="Nombre del sitio" value={siteName} onChange={setSiteName} />
+        <Field label="Título hero" value={heroTitle} onChange={setHeroTitle} />
+        <TextAreaField
+          label="Subtítulo"
+          value={heroSubtitle}
+          onChange={setHeroSubtitle}
+        />
+      </SectionForm>
+    </div>
+  );
+}
+
 function DesignSection({
   site,
   canManage,
   pending,
   onSave,
+  onRefresh,
+  onError,
+  onMessage,
 }: {
   site: WebBuilderHubSite;
   canManage: boolean;
   pending: boolean;
   onSave: (payload: Record<string, unknown>) => void;
+  onRefresh: () => Promise<void>;
+  onError: (msg: string) => void;
+  onMessage: (msg: string) => void;
 }) {
   const [logoUrl, setLogoUrl] = useState(site.logoUrl ?? "");
+  const [logoUrlDirty, setLogoUrlDirty] = useState(false);
   const [primaryColor, setPrimary] = useState(site.primaryColor);
   const [accentColor, setAccent] = useState(site.accentColor);
   const [softWhite, setSoftWhite] = useState(site.softWhite);
@@ -359,6 +528,14 @@ function DesignSection({
   const [stoneTaupe, setStoneTaupe] = useState(site.stoneTaupe);
   const [matteBlack, setMatteBlack] = useState(site.matteBlack);
   const [fontFamily, setFont] = useState(site.fontFamily);
+
+  // Keep the URL field in sync with uploads done here or in Hero — never let a
+  // stale empty input wipe logoUrl on "Guardar".
+  useEffect(() => {
+    if (!logoUrlDirty) {
+      setLogoUrl(site.logoUrl ?? "");
+    }
+  }, [site.logoUrl, logoUrlDirty]);
 
   function applyUrbanBoutiquePreset() {
     setPrimary("#1F1F1F");
@@ -372,69 +549,100 @@ function DesignSection({
   }
 
   return (
-    <SectionForm
-      title="Diseño y estilos"
-      onSubmit={() =>
-        onSave({
-          logoUrl: logoUrl || null,
-          primaryColor,
-          accentColor,
-          softWhite,
-          sandOak,
-          urbanGray,
-          stoneTaupe,
-          matteBlack,
-          fontFamily,
-        })
-      }
-      canManage={canManage}
-      pending={pending}
-    >
-      <p className="text-sm text-muted-foreground">
-        La plantilla <span className="font-medium text-foreground">URBAN BOUTIQUE</span>{" "}
-        está pensada para el diseño editorial tipo URBA NOVA (hero redondeado, buscador
-        pill, tarjetas loft y ubicación split). Ajusta la paleta o aplica el preset.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={!canManage || pending}
-          onClick={applyUrbanBoutiquePreset}
-        >
-          Aplicar identidad Urban Boutique
-        </Button>
-      </div>
-      <Field label="Logo URL" value={logoUrl} onChange={setLogoUrl} />
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Primario (Matte Black)" value={primaryColor} onChange={setPrimary} />
-        <Field label="Acento (Olive)" value={accentColor} onChange={setAccent} />
-        <Field label="Soft White" value={softWhite} onChange={setSoftWhite} />
-        <Field label="Sand Oak" value={sandOak} onChange={setSandOak} />
-        <Field label="Urban Gray" value={urbanGray} onChange={setUrbanGray} />
-        <Field label="Stone Taupe" value={stoneTaupe} onChange={setStoneTaupe} />
-        <Field label="Matte Black" value={matteBlack} onChange={setMatteBlack} />
-        <Field label="Tipografía (token)" value={fontFamily} onChange={setFont} />
-      </div>
-      <div className="flex flex-wrap gap-2 pt-1">
-        {[
-          softWhite,
-          sandOak,
-          urbanGray,
-          stoneTaupe,
-          matteBlack,
-          accentColor,
-        ].map((hex) => (
-          <span
-            key={hex}
-            className="h-8 w-8 rounded-md border border-border shadow-sm"
-            style={{ backgroundColor: hex }}
-            title={hex}
-          />
-        ))}
-      </div>
-    </SectionForm>
+    <div className="max-w-xl space-y-8">
+      <OriginalImageUpload
+        label="Logo (calidad original)"
+        assign="logo"
+        canManage={canManage}
+        previewUrl={site.logoUrl}
+        onError={onError}
+        onUploaded={async (result) => {
+          if (result.logoUrl) {
+            setLogoUrl(result.logoUrl);
+            setLogoUrlDirty(false);
+          }
+          onMessage("Logo actualizado");
+          await onRefresh();
+        }}
+      />
+
+      <SectionForm
+        title="Colores y tipografía"
+        onSubmit={() => {
+          const payload: Record<string, unknown> = {
+            primaryColor,
+            accentColor,
+            softWhite,
+            sandOak,
+            urbanGray,
+            stoneTaupe,
+            matteBlack,
+            fontFamily,
+          };
+          // Only touch logoUrl when the user edited the URL field. File uploads
+          // already persist logoUrl server-side — do not send null and wipe them.
+          if (logoUrlDirty) {
+            payload.logoUrl = logoUrl.trim() || null;
+          }
+          onSave(payload);
+          setLogoUrlDirty(false);
+        }}
+        canManage={canManage}
+        pending={pending}
+      >
+        <p className="text-sm text-muted-foreground">
+          Plantilla{" "}
+          <span className="font-medium text-foreground">URBAN BOUTIQUE</span>. El logo
+          preferible es subir archivo; la URL queda como respaldo avanzado.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={!canManage || pending}
+            onClick={applyUrbanBoutiquePreset}
+          >
+            Aplicar identidad Urban Boutique
+          </Button>
+        </div>
+        <Field
+          label="Logo URL (opcional)"
+          value={logoUrl}
+          onChange={(value) => {
+            setLogoUrl(value);
+            setLogoUrlDirty(true);
+          }}
+        />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Primario (Matte Black)" value={primaryColor} onChange={setPrimary} />
+          <Field label="Acento (Olive)" value={accentColor} onChange={setAccent} />
+          <Field label="Soft White" value={softWhite} onChange={setSoftWhite} />
+          <Field label="Sand Oak" value={sandOak} onChange={setSandOak} />
+          <Field label="Urban Gray" value={urbanGray} onChange={setUrbanGray} />
+          <Field label="Stone Taupe" value={stoneTaupe} onChange={setStoneTaupe} />
+          <Field label="Matte Black" value={matteBlack} onChange={setMatteBlack} />
+          <Field label="Tipografía (token)" value={fontFamily} onChange={setFont} />
+        </div>
+        <div className="flex flex-wrap gap-2 pt-1">
+          {[
+            softWhite,
+            sandOak,
+            urbanGray,
+            stoneTaupe,
+            matteBlack,
+            accentColor,
+          ].map((hex) => (
+            <span
+              key={hex}
+              className="h-8 w-8 rounded-md border border-border shadow-sm"
+              style={{ backgroundColor: hex }}
+              title={hex}
+            />
+          ))}
+        </div>
+      </SectionForm>
+    </div>
   );
 }
 
@@ -716,117 +924,9 @@ function PagesSection({
 
 function LodgingSection({
   site,
-  canManage,
-  pending,
-  onRefresh,
-  onError,
-}: {
-  site: WebBuilderHubSite;
-  canManage: boolean;
-  pending: boolean;
-  onRefresh: () => Promise<void>;
-  onError: (msg: string) => void;
-}) {
-  return (
-    <HubListBlock title="Alojamientos publicados">
-      <ul className="space-y-4">
-        {site.propertyLinks.map((link) => (
-          <li key={link.id} className="rounded-md border border-border p-4">
-            <p className="font-medium">{link.property.name}</p>
-            <p className="text-xs text-muted-foreground">
-              Orden {link.sortOrder}
-              {link.customCoverUrl ? " · portada personalizada" : ""}
-            </p>
-            <label className="mt-2 flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                disabled={!canManage}
-                defaultChecked={link.isPublished}
-                onChange={(e) => {
-                  if (!canManage) return;
-                  void (async () => {
-                    await updateSitePropertyLinkAction({
-                      linkId: link.id,
-                      isPublished: e.target.checked,
-                    });
-                    await onRefresh();
-                  })();
-                }}
-              />
-              Publicado en web
-            </label>
-            <TextRow
-              label="Título"
-              defaultValue={link.customTitle ?? ""}
-              disabled={!canManage || pending}
-              onBlur={(value) => {
-                if (!canManage) return;
-                void updateSitePropertyLinkAction({
-                  linkId: link.id,
-                  customTitle: value || null,
-                });
-              }}
-            />
-            <TextRow
-              label="Descripción"
-              defaultValue={link.customDescription ?? ""}
-              disabled={!canManage || pending}
-              multiline
-              onBlur={(value) => {
-                if (!canManage) return;
-                void updateSitePropertyLinkAction({
-                  linkId: link.id,
-                  customDescription: value || null,
-                });
-              }}
-            />
-            <TextRow
-              label="Portada (URL)"
-              defaultValue={link.customCoverUrl ?? ""}
-              disabled={!canManage || pending}
-              onBlur={(value) => {
-                if (!canManage) return;
-                void (async () => {
-                  const result = await updateSitePropertyLinkAction({
-                    linkId: link.id,
-                    customCoverUrl: value || null,
-                  });
-                  if (!result.ok) onError(result.error);
-                  else await onRefresh();
-                })();
-              }}
-            />
-            <TextRow
-              label="Orden en listado"
-              defaultValue={String(link.sortOrder)}
-              disabled={!canManage || pending}
-              onBlur={(value) => {
-                if (!canManage) return;
-                const sortOrder = Number.parseInt(value, 10);
-                if (!Number.isFinite(sortOrder)) return;
-                void (async () => {
-                  const result = await updateSitePropertyLinkAction({
-                    linkId: link.id,
-                    sortOrder,
-                  });
-                  if (!result.ok) onError(result.error);
-                  else await onRefresh();
-                })();
-              }}
-            />
-          </li>
-        ))}
-      </ul>
-    </HubListBlock>
-  );
-}
-
-function ContentSection({
-  site,
   media,
   canManage,
   pending,
-  onSave,
   onRefresh,
   onError,
   onMessage,
@@ -835,17 +935,134 @@ function ContentSection({
   media: WebBuilderHubMedia;
   canManage: boolean;
   pending: boolean;
+  onRefresh: () => Promise<void>;
+  onError: (msg: string) => void;
+  onMessage: (msg: string) => void;
+}) {
+  return (
+    <HubListBlock title="Alojamientos">
+      <p className="mb-3 text-sm text-muted-foreground">
+        Una tarjeta por loft: visible, fotos ({PROPERTY_GALLERY_MAX_PHOTOS} máx.) y
+        textos cortos — sin bajar tanto.
+      </p>
+      <ul className="space-y-3">
+        {site.propertyLinks.map((link) => {
+          const gallery = media
+            .filter(
+              (row) =>
+                row.propertyId === link.property.id &&
+                (row.category === "PROPERTY" || row.category === "GALLERY"),
+            )
+            .map((row) => ({
+              id: row.id,
+              url: row.url,
+              alt: row.alt,
+              sortOrder: row.sortOrder,
+            }))
+            .sort((a, b) => a.sortOrder - b.sortOrder);
+          const galleryCoverUrl = gallery[0]?.url ?? null;
+
+          return (
+            <li
+              key={link.id}
+              className="rounded-md border border-border bg-background p-3"
+            >
+              <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <p className="text-sm font-semibold">{link.property.name}</p>
+                <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    disabled={!canManage}
+                    defaultChecked={link.isPublished}
+                    onChange={(e) => {
+                      if (!canManage) return;
+                      void (async () => {
+                        await updateSitePropertyLinkAction({
+                          linkId: link.id,
+                          isPublished: e.target.checked,
+                        });
+                        await onRefresh();
+                      })();
+                    }}
+                  />
+                  Visible
+                </label>
+                <Input
+                  className="h-7 max-w-[10rem] rounded-sm text-xs"
+                  placeholder="Título en web"
+                  defaultValue={link.customTitle ?? ""}
+                  disabled={!canManage || pending}
+                  onBlur={(e) => {
+                    if (!canManage) return;
+                    void updateSitePropertyLinkAction({
+                      linkId: link.id,
+                      customTitle: e.target.value.trim() || null,
+                    });
+                  }}
+                />
+                <Input
+                  className="h-7 min-w-[12rem] flex-1 rounded-sm text-xs"
+                  placeholder="Descripción corta"
+                  defaultValue={link.customDescription ?? ""}
+                  disabled={!canManage || pending}
+                  onBlur={(e) => {
+                    if (!canManage) return;
+                    void updateSitePropertyLinkAction({
+                      linkId: link.id,
+                      customDescription: e.target.value.trim() || null,
+                    });
+                  }}
+                />
+              </div>
+
+              <PropertyGalleryEditor
+                propertyName={link.property.name}
+                propertyId={link.property.id}
+                propertyLinkId={link.id}
+                coverUrl={
+                  galleryCoverUrl ??
+                  link.customCoverUrl ??
+                  link.property.coverImageUrl ??
+                  null
+                }
+                photos={gallery}
+                canManage={canManage}
+                onError={onError}
+                onChanged={async (message) => {
+                  onMessage(message);
+                  await onRefresh();
+                }}
+              />
+            </li>
+          );
+        })}
+      </ul>
+    </HubListBlock>
+  );
+}
+
+function ContentSection({
+  site,
+  canManage,
+  pending,
+  onSave,
+  onRefresh,
+  onError,
+  onMessage,
+}: {
+  site: WebBuilderHubSite;
+  canManage: boolean;
+  pending: boolean;
   onSave: (payload: Record<string, unknown>) => void;
   onRefresh: () => Promise<void>;
   onError: (msg: string) => void;
   onMessage: (msg: string) => void;
 }) {
-  const [heroTitle, setHeroTitle] = useState(site.heroTitle ?? "");
-  const [heroSubtitle, setHeroSubtitle] = useState(site.heroSubtitle ?? "");
-  const [heroImageUrl, setHeroImage] = useState(site.heroImageUrl ?? "");
   const [locationDescription, setLocationDescription] = useState(
     site.locationDescription ?? "",
   );
+  const [whatsapp, setWhatsapp] = useState(site.whatsapp ?? "");
+  const [contactEmail, setContactEmail] = useState(site.contactEmail ?? "");
   const initialHost = parseHostProfile(site.hostProfile);
   const [aboutText, setAboutText] = useState(site.aboutText ?? "");
   const [hostName, setHostName] = useState(initialHost?.hostName ?? "");
@@ -865,44 +1082,32 @@ function ContentSection({
       .map((item) => `${item.quote} | ${item.guestName}`)
       .join("\n"),
   );
-  const [newMediaUrl, setNewMediaUrl] = useState("");
-  const [newMediaCategory, setNewMediaCategory] =
-    useState<NewMediaCategory>("GALLERY");
-  const [coverLinkId, setCoverLinkId] = useState(
-    site.propertyLinks[0]?.id ?? "",
-  );
 
   return (
-    <div className="space-y-8">
+    <div className="mx-auto max-w-2xl space-y-8">
       <SectionForm
-        title="Hero y ubicación"
+        title="Ubicación y contacto"
         onSubmit={() =>
           onSave({
-            heroTitle: heroTitle || null,
-            heroSubtitle: heroSubtitle || null,
-            heroImageUrl: heroImageUrl || null,
             locationDescription: locationDescription || null,
+            whatsapp: whatsapp || null,
+            contactEmail: contactEmail || null,
           })
         }
         canManage={canManage}
         pending={pending}
       >
-        <Field label="Título hero" value={heroTitle} onChange={setHeroTitle} />
         <TextAreaField
-          label="Subtítulo"
-          value={heroSubtitle}
-          onChange={setHeroSubtitle}
-        />
-        <Field label="Imagen hero (URL)" value={heroImageUrl} onChange={setHeroImage} />
-        <TextAreaField
-          label="Descripción ubicación"
+          label="Descripción de ubicación"
           value={locationDescription}
           onChange={setLocationDescription}
         />
+        <Field label="WhatsApp" value={whatsapp} onChange={setWhatsapp} />
+        <Field label="Email de contacto" value={contactEmail} onChange={setContactEmail} />
       </SectionForm>
 
       <SectionForm
-        title="Anfitrión y sobre nosotros"
+        title="Anfitrión"
         onSubmit={() => {
           const ratingValue = Number.parseFloat(hostRating.replace(",", "."));
           const reviewCountValue = Number.parseInt(hostReviewCount, 10);
@@ -925,189 +1130,52 @@ function ContentSection({
         pending={pending}
       >
         <TextAreaField
-          label="Sobre nosotros (texto general)"
+          label="Sobre nosotros"
           value={aboutText}
           onChange={setAboutText}
         />
         <Field label="Nombre del anfitrión" value={hostName} onChange={setHostName} />
-        <Field
-          label="Foto del anfitrión (URL)"
-          value={hostPhotoUrl}
-          onChange={setHostPhotoUrl}
+        <OriginalImageUpload
+          label="Foto del anfitrión"
+          assign="none"
+          canManage={canManage}
+          previewUrl={hostPhotoUrl || null}
+          helpText="Se sube el original. Luego pulsa Guardar."
+          onError={onError}
+          onUploaded={async (result) => {
+            setHostPhotoUrl(result.url);
+            onMessage("Foto del anfitrión lista — pulsa Guardar");
+            await onRefresh();
+          }}
         />
         <TextAreaField
-          label="Mensaje de bienvenida / bio"
+          label="Mensaje de bienvenida"
           value={hostBio}
           onChange={setHostBio}
         />
         <Field
-          label="Experiencia (ej. 5 años recibiendo huéspedes)"
+          label="Experiencia"
           value={hostExperience}
           onChange={setHostExperience}
         />
         <div className="grid grid-cols-2 gap-3">
           <Field
-            label="Calificación (0-5, opcional)"
+            label="Calificación (0-5)"
             value={hostRating}
             onChange={setHostRating}
           />
           <Field
-            label="Número de reseñas (opcional)"
+            label="Nº reseñas"
             value={hostReviewCount}
             onChange={setHostReviewCount}
           />
         </div>
         <TextAreaField
-          label="Testimonios reales (uno por línea: cita | nombre del huésped)"
+          label="Testimonios (cita | nombre)"
           value={hostTestimonials}
           onChange={setHostTestimonials}
         />
-        <p className="text-xs text-muted-foreground">
-          Si dejas todo vacío, la sección del anfitrión no se muestra. Usa solo
-          testimonios reales y autorizados.
-        </p>
       </SectionForm>
-
-      <HubListBlock title="Fotografías">
-        <div className="mb-3 flex flex-col gap-2 sm:flex-row">
-          <Input
-            placeholder="https://..."
-            value={newMediaUrl}
-            disabled={!canManage}
-            onChange={(e) => setNewMediaUrl(e.target.value)}
-            className="rounded-sm"
-          />
-          <select
-            aria-label="Categoría de la foto"
-            className="h-9 rounded-sm border border-input bg-background px-2 text-sm"
-            disabled={!canManage}
-            value={newMediaCategory}
-            onChange={(e) => setNewMediaCategory(e.target.value as NewMediaCategory)}
-          >
-            {NEW_MEDIA_CATEGORIES.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <Button
-            type="button"
-            size="sm"
-            disabled={!canManage || !newMediaUrl}
-            className="rounded-sm"
-            onClick={() => {
-              void (async () => {
-                const result = await createWebMediaAction({
-                  url: newMediaUrl,
-                  category: newMediaCategory,
-                });
-                if (!result.ok) {
-                  onError(result.error);
-                  return;
-                }
-                setNewMediaUrl("");
-                onMessage("Medio agregado");
-                await onRefresh();
-              })();
-            }}
-          >
-            Agregar URL
-          </Button>
-        </div>
-        {site.propertyLinks.length > 0 ? (
-          <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
-            <Label className="shrink-0 text-xs">Alojamiento (portada)</Label>
-            <select
-              className="h-9 flex-1 rounded-sm border border-input bg-background px-2 text-sm"
-              disabled={!canManage}
-              value={coverLinkId}
-              onChange={(e) => setCoverLinkId(e.target.value)}
-            >
-              {site.propertyLinks.map((link) => (
-                <option key={link.id} value={link.id}>
-                  {link.customTitle ?? link.property.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : null}
-        <ul className="space-y-2 text-sm text-muted-foreground">
-          {media.map((row) => (
-            <li
-              key={row.id}
-              className="flex flex-col gap-2 rounded-md border border-border/60 p-2 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <div className="min-w-0 flex-1 truncate">
-                <span className="font-medium text-foreground">{row.category}</span>
-                {" · orden "}
-                {row.sortOrder}
-                <br />
-                <span className="truncate text-xs">{row.url}</span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Input
-                  type="number"
-                  className="h-8 w-20 rounded-sm"
-                  defaultValue={row.sortOrder}
-                  disabled={!canManage}
-                  onBlur={(e) => {
-                    const sortOrder = Number.parseInt(e.target.value, 10);
-                    if (!Number.isFinite(sortOrder)) return;
-                    void (async () => {
-                      const result = await reorderWebMediaAction({
-                        updates: [{ id: row.id, sortOrder }],
-                      });
-                      if (!result.ok) onError(result.error);
-                      else await onRefresh();
-                    })();
-                  }}
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="rounded-sm"
-                  disabled={!canManage}
-                  onClick={() => {
-                    void (async () => {
-                      const result = await setWebMediaHeroAction({ mediaId: row.id });
-                      if (!result.ok) onError(result.error);
-                      else {
-                        onMessage("Imagen asignada al hero");
-                        await onRefresh();
-                      }
-                    })();
-                  }}
-                >
-                  Hero
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="rounded-sm"
-                  disabled={!canManage || !coverLinkId}
-                  onClick={() => {
-                    void (async () => {
-                      const result = await setWebMediaPropertyCoverAction({
-                        mediaId: row.id,
-                        propertyLinkId: coverLinkId,
-                      });
-                      if (!result.ok) onError(result.error);
-                      else {
-                        onMessage("Portada de alojamiento actualizada");
-                        await onRefresh();
-                      }
-                    })();
-                  }}
-                >
-                  Portada
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </HubListBlock>
     </div>
   );
 }
@@ -1197,8 +1265,9 @@ function ImportSection({
         <p className="text-sm font-medium">ZIP de imágenes</p>
         <p className="text-xs text-muted-foreground">
           Incluye <code className="text-[11px]">manifest.json</code> con URLs, o imágenes
-          sueltas (requiere S3: WEB_BUILDER_S3_BUCKET, AWS credenciales y{" "}
-          <code className="text-[11px]">jszip</code>).
+          sueltas (S3 si está configurado; si no, almacenamiento local en{" "}
+          <code className="text-[11px]">/uploads/web-media</code>
+          ). Requiere <code className="text-[11px]">jszip</code>.
         </p>
         <Input
           type="file"
@@ -1356,39 +1425,70 @@ function PublishSection({
   site,
   canManage,
   pending,
+  previewHref,
+  publicHref,
   onStatus,
 }: {
   site: WebBuilderHubSite;
   canManage: boolean;
   pending: boolean;
+  previewHref: string;
+  publicHref: string;
   onStatus: (status: WebSiteStatus) => Promise<void>;
 }) {
-  const statuses: WebSiteStatus[] = [
-    WebSiteStatus.DRAFT,
-    WebSiteStatus.IN_REVIEW,
-    WebSiteStatus.PUBLISHED,
-    WebSiteStatus.UNPUBLISHED,
-  ];
-
   return (
-    <HubListBlock title="Publicación">
+    <HubListBlock title="Publicar">
       <p className="mb-4 text-sm text-muted-foreground">
+        Revisa la vista previa y publica cuando hero, alojamientos y fotos estén listos.
         Estado actual: <strong>{site.status}</strong>
       </p>
+      <div className="mb-4 flex flex-wrap gap-2">
+        <Button asChild variant="outline" size="sm" className="rounded-sm">
+          <Link href={previewHref} target="_blank">
+            Abrir vista previa
+          </Link>
+        </Button>
+        {site.status === WebSiteStatus.PUBLISHED ? (
+          <Button asChild size="sm" className="rounded-sm">
+            <Link href={publicHref} target="_blank">
+              Ver sitio público
+            </Link>
+          </Button>
+        ) : null}
+      </div>
       <div className="flex flex-wrap gap-2">
-        {statuses.map((status) => (
+        <Button
+          type="button"
+          size="sm"
+          disabled={!canManage || pending}
+          variant={site.status === WebSiteStatus.DRAFT ? "default" : "outline"}
+          className="rounded-sm"
+          onClick={() => void onStatus(WebSiteStatus.DRAFT)}
+        >
+          Borrador
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          disabled={!canManage || pending}
+          variant={site.status === WebSiteStatus.PUBLISHED ? "default" : "outline"}
+          className="rounded-sm"
+          onClick={() => void onStatus(WebSiteStatus.PUBLISHED)}
+        >
+          Publicar
+        </Button>
+        {site.status === WebSiteStatus.PUBLISHED ? (
           <Button
-            key={status}
             type="button"
             size="sm"
             disabled={!canManage || pending}
-            variant={site.status === status ? "default" : "outline"}
+            variant="outline"
             className="rounded-sm"
-            onClick={() => void onStatus(status)}
+            onClick={() => void onStatus(WebSiteStatus.UNPUBLISHED)}
           >
-            {status}
+            Despublicar
           </Button>
-        ))}
+        ) : null}
       </div>
     </HubListBlock>
   );

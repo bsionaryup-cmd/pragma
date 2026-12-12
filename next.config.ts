@@ -30,6 +30,9 @@ const nextConfig: NextConfig = {
         "www.pragmapms.com",
         "pragmapms.com",
       ],
+      // Default is 1mb; web-builder uploads allow 15mb images and 50mb ZIP.
+      // Leave headroom for multipart/form-data overhead.
+      bodySizeLimit: "50mb",
     },
   },
   images: {

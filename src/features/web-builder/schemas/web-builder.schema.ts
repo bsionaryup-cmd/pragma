@@ -9,14 +9,35 @@ const slugField = z
   .max(80)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Slug inválido");
 
-const optionalUrl = z
+/** Absolute http(s) or same-origin local uploads (/uploads/...). */
+function isAllowedMediaUrl(value: string): boolean {
+  if (value.length === 0 || value.length > 2048) return false;
+  if (value.startsWith("/uploads/")) {
+    return !value.includes("://") && !value.includes("\\") && !value.includes("..");
+  }
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+const mediaUrlString = z
   .string()
   .trim()
-  .url("URL inválida")
   .max(2048)
+  .refine(isAllowedMediaUrl, "URL inválida");
+
+const optionalUrl = z
+  .union([mediaUrlString, z.literal(""), z.null()])
   .optional()
-  .or(z.literal(""))
-  .transform((v) => (v === "" ? null : v ?? null));
+  .transform((v) => {
+    // Keep "field omitted" as undefined so partial updates do not wipe logo/hero.
+    if (v === undefined) return undefined;
+    if (v === "" || v === null) return null;
+    return v;
+  });
 
 const colorHex = z
   .string()
@@ -60,7 +81,7 @@ export const updateWebSiteSchema = z.object({
 });
 
 export const createWebMediaSchema = z.object({
-  url: z.string().trim().url().max(2048),
+  url: mediaUrlString,
   category: z.nativeEnum(WebMediaCategory).optional(),
   alt: z.string().trim().max(240).optional().nullable(),
   description: z.string().trim().max(2000).optional().nullable(),
@@ -85,16 +106,32 @@ export const setWebMediaHeroSchema = z.object({
   mediaId: z.string().cuid(),
 });
 
+export const setWebMediaLogoSchema = z.object({
+  mediaId: z.string().cuid(),
+});
+
 export const setWebMediaPropertyCoverSchema = z.object({
   mediaId: z.string().cuid(),
   propertyLinkId: z.string().cuid(),
+});
+
+export const uploadWebMediaAssignSchema = z.enum([
+  "none",
+  "hero",
+  "logo",
+  "property_cover",
+  "property_gallery",
+]);
+
+export const deleteWebMediaSchema = z.object({
+  mediaId: z.string().cuid(),
 });
 
 export const importWebMediaJsonSchema = z.object({
   items: z
     .array(
       z.object({
-        url: z.string().trim().url().max(2048),
+        url: mediaUrlString,
         category: z.nativeEnum(WebMediaCategory).optional(),
         alt: z.string().trim().max(240).optional().nullable(),
         propertyId: z.string().cuid().optional().nullable(),

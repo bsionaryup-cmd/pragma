@@ -24,6 +24,8 @@ export type PublicPropertyCard = {
   cleaningFee: number;
   currency: string;
   coverImageUrl: string | null;
+  /** Up to 25 lodging photos for the public gallery (Airbnb-like). */
+  galleryImageUrls: string[];
 };
 
 export type PublicSitePayload = {
@@ -110,6 +112,7 @@ function mapPropertyCard(
     property: PropertySelect;
   },
   mode: "published" | "preview",
+  galleryByPropertyId: Map<string, string[]>,
 ): PublicPropertyCard | null {
   if (mode === "published" && link.isPublished === false) return null;
   if (
@@ -118,6 +121,22 @@ function mapPropertyCard(
   ) {
     return null;
   }
+
+  // Gallery media (TenantWebMedia) owns order and cover. Do NOT prepend the
+  // stale property.coverImageUrl from Airbnb import when a gallery exists.
+  const galleryImageUrls = (
+    galleryByPropertyId.get(link.property.id) ?? []
+  ).slice(0, 25);
+  const fallbackCover =
+    link.customCoverUrl?.trim() || link.property.coverImageUrl?.trim() || null;
+  const coverImageUrl =
+    galleryImageUrls[0] ?? fallbackCover;
+  const resolvedGallery =
+    galleryImageUrls.length > 0
+      ? galleryImageUrls
+      : coverImageUrl
+        ? [coverImageUrl]
+        : [];
 
   return {
     id: link.property.id,
@@ -129,8 +148,40 @@ function mapPropertyCard(
     baseRate: decimalToNumber(link.property.baseRate),
     cleaningFee: decimalToNumber(link.property.cleaningFee),
     currency: link.property.currency,
-    coverImageUrl: link.customCoverUrl || link.property.coverImageUrl,
+    coverImageUrl,
+    galleryImageUrls: resolvedGallery,
   };
+}
+
+function buildPropertyGalleryMap(
+  media: Array<{
+    propertyId: string | null;
+    url: string;
+    category: string;
+    sortOrder?: number;
+  }>,
+): Map<string, string[]> {
+  const buckets = new Map<string, Array<{ url: string; sortOrder: number }>>();
+  for (const row of media) {
+    if (!row.propertyId) continue;
+    if (row.category !== "PROPERTY" && row.category !== "GALLERY") continue;
+    const list = buckets.get(row.propertyId) ?? [];
+    if (!list.some((item) => item.url === row.url)) {
+      list.push({ url: row.url, sortOrder: row.sortOrder ?? 0 });
+    }
+    buckets.set(row.propertyId, list);
+  }
+
+  const map = new Map<string, string[]>();
+  for (const [propertyId, list] of buckets) {
+    map.set(
+      propertyId,
+      list
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((item) => item.url),
+    );
+  }
+  return map;
 }
 
 function baseSiteFields(site: PublishedSiteRow | PreviewSiteRow): Omit<PublicSitePayload, "pages" | "listings" | "media"> {
@@ -175,8 +226,9 @@ function baseSiteFields(site: PublishedSiteRow | PreviewSiteRow): Omit<PublicSit
 }
 
 export function serializePublishedSite(site: PublishedSiteRow): PublicSitePayload {
+  const galleryByPropertyId = buildPropertyGalleryMap(site.media);
   const listings = site.propertyLinks
-    .map((link) => mapPropertyCard(link, "published"))
+    .map((link) => mapPropertyCard(link, "published", galleryByPropertyId))
     .filter((row): row is PublicPropertyCard => row != null)
     .slice(0, 12);
 
@@ -201,8 +253,15 @@ export function serializePublishedSite(site: PublishedSiteRow): PublicSitePayloa
 }
 
 export function serializePreviewSite(site: PreviewSiteRow): PublicSitePayload {
+  const previewMedia = site.media.filter(
+    (m) =>
+      m.reviewStatus === WebContentReviewStatus.APPROVED ||
+      m.reviewStatus === WebContentReviewStatus.PENDING_REVIEW,
+  );
+  const galleryByPropertyId = buildPropertyGalleryMap(previewMedia);
+
   const listings = site.propertyLinks
-    .map((link) => mapPropertyCard(link, "preview"))
+    .map((link) => mapPropertyCard(link, "preview", galleryByPropertyId))
     .filter((row): row is PublicPropertyCard => row != null)
     .slice(0, 12);
 
@@ -216,19 +275,13 @@ export function serializePreviewSite(site: PreviewSiteRow): PublicSitePayload {
       sortOrder: p.sortOrder,
     }));
 
-  const media = site.media
-    .filter(
-      (m) =>
-        m.reviewStatus === WebContentReviewStatus.APPROVED ||
-        m.reviewStatus === WebContentReviewStatus.PENDING_REVIEW,
-    )
-    .map((m) => ({
-      id: m.id,
-      url: m.url,
-      thumbnailUrl: m.thumbnailUrl,
-      category: m.category,
-      alt: m.alt,
-    }));
+  const media = previewMedia.map((m) => ({
+    id: m.id,
+    url: m.url,
+    thumbnailUrl: m.thumbnailUrl,
+    category: m.category,
+    alt: m.alt,
+  }));
 
   return {
     ...baseSiteFields(site),

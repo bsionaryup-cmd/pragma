@@ -261,8 +261,9 @@ async function createSelfSignupUser(
 }
 
 /**
- * Canonical platform owner: SUPER_ADMIN_OWNER + no tenant org.
+ * Canonical platform owner: SUPER_ADMIN_OWNER + no tenant org + ADMIN RBAC role.
  * Keeps post-login routing on /owner-dashboard (not /panel as a fake tenant).
+ * ADMIN role avoids Edge proxy treating the Owner as RECEPTIONIST via Clerk claims.
  */
 export async function ensurePlatformOwnerTenancy(user: User): Promise<User> {
   if (!isPlatformOwnerEmail(user.email)) return user;
@@ -271,7 +272,8 @@ export async function ensurePlatformOwnerTenancy(user: User): Promise<User> {
   const needsUpdate =
     user.platformRole !== desiredRole ||
     user.organizationId !== null ||
-    user.isAccountOwner;
+    user.isAccountOwner ||
+    user.role !== "ADMIN";
 
   if (!needsUpdate) return user;
 
@@ -281,6 +283,7 @@ export async function ensurePlatformOwnerTenancy(user: User): Promise<User> {
       platformRole: desiredRole,
       organizationId: null,
       isAccountOwner: false,
+      role: "ADMIN",
     },
   });
 }

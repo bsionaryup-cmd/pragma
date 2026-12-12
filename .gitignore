@@ -27,6 +27,10 @@
 .DS_Store
 *.pem
 
+# Local web-builder media uploads (fallback when S3 is not configured)
+/public/uploads/web-media/**
+!/public/uploads/web-media/.gitkeep
+
 # debug
 npm-debug.log*
 yarn-debug.log*

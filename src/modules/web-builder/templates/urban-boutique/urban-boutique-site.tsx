@@ -82,14 +82,22 @@ export function UrbanBoutiqueSite({ site, preview }: UrbanBoutiqueSiteProps) {
   const [acceptedPolicies, setAcceptedPolicies] = useState(false);
   const [booking, setBooking] = useState(false);
   const [bookingMessage, setBookingMessage] = useState<string | null>(null);
+  const [galleryListingId, setGalleryListingId] = useState<string | null>(null);
+  const [galleryIndex, setGalleryIndex] = useState(0);
 
   const listings = useMemo(() => site.listings.slice(0, 4), [site.listings]);
+  const galleryListing = listings.find((row) => row.id === galleryListingId);
+  const galleryImages = galleryListing?.galleryImageUrls ?? [];
   const selected = available.find((row) => row.propertyId === selectedPropertyId);
   const wa = whatsAppHref(site.whatsapp, site.siteName);
   const heroTitle =
     site.heroTitle?.trim() ||
     "Tu hogar fuera de casa en Laureles, Medellín";
-  const useUrbaMark = /urba|nova|loft\s*33/i.test(site.siteName);
+  // Prefer an uploaded logo whenever present; UrbaNovaMark is only the fallback
+  // for this brand when logoUrl is still empty.
+  const uploadedLogoUrl = site.logoUrl?.trim() || null;
+  const useUrbaMark =
+    !uploadedLogoUrl && /urba|nova|loft\s*33/i.test(site.siteName);
 
   async function handleSearch(e: React.FormEvent) {
     e.preventDefault();
@@ -254,22 +262,24 @@ export function UrbanBoutiqueSite({ site, preview }: UrbanBoutiqueSiteProps) {
       <header className="sticky top-0 z-30 bg-[var(--wb-soft-white)]/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 md:px-8 md:py-5">
           <a href="#reservar" className="min-w-0" aria-label={site.siteName}>
-            {site.logoUrl && !useUrbaMark ? (
-              <div className="flex items-center gap-2.5">
+            {uploadedLogoUrl ? (
+              <div className="flex min-w-0 items-center">
                 <Image
-                  src={site.logoUrl}
+                  src={uploadedLogoUrl}
                   alt={site.siteName}
-                  width={40}
-                  height={40}
-                  className="h-10 w-10 object-contain"
+                  width={320}
+                  height={96}
+                  className="h-14 w-auto max-w-[16rem] object-contain object-left md:h-20 md:max-w-[22rem]"
                   unoptimized
+                  priority
                 />
-                <span className="truncate text-[11px] font-medium uppercase tracking-[0.18em] md:text-xs">
-                  {site.siteName}
-                </span>
               </div>
-            ) : (
+            ) : useUrbaMark ? (
               <UrbaNovaMark variant="horizontal" />
+            ) : (
+              <span className="truncate text-[11px] font-medium uppercase tracking-[0.18em] md:text-xs">
+                {site.siteName}
+              </span>
             )}
           </a>
 
@@ -504,15 +514,24 @@ export function UrbanBoutiqueSite({ site, preview }: UrbanBoutiqueSiteProps) {
                 item.unitNumber != null
                   ? `LOFT ${item.unitNumber}`
                   : item.name.toUpperCase();
+              const photoCount = item.galleryImageUrls.length;
               return (
                 <article
                   key={item.id}
                   className="group overflow-hidden rounded-[1.15rem] bg-[var(--wb-sand-oak)]/35 shadow-[0_8px_24px_rgba(31,31,31,0.05)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_14px_32px_rgba(31,31,31,0.08)] motion-reduce:transform-none"
                 >
-                  <div className="relative aspect-[4/5] overflow-hidden rounded-t-[1.15rem] bg-[var(--wb-sand-oak)]/40">
-                    {item.coverImageUrl ? (
+                  <button
+                    type="button"
+                    className="relative aspect-[4/5] w-full overflow-hidden rounded-t-[1.15rem] bg-[var(--wb-sand-oak)]/40 text-left"
+                    onClick={() => {
+                      if (photoCount === 0) return;
+                      setGalleryListingId(item.id);
+                      setGalleryIndex(0);
+                    }}
+                  >
+                    {item.coverImageUrl || item.galleryImageUrls[0] ? (
                       <Image
-                        src={item.coverImageUrl}
+                        src={item.coverImageUrl || item.galleryImageUrls[0]!}
                         alt={item.name}
                         fill
                         className="object-cover transition duration-500 group-hover:scale-[1.03] motion-reduce:transition-none"
@@ -524,7 +543,12 @@ export function UrbanBoutiqueSite({ site, preview }: UrbanBoutiqueSiteProps) {
                         Fotografía pendiente de carga autorizada
                       </div>
                     )}
-                  </div>
+                    {photoCount > 1 ? (
+                      <span className="absolute bottom-2 right-2 rounded-full bg-black/55 px-2 py-1 text-[10px] font-semibold tracking-wide text-white">
+                        {photoCount} fotos
+                      </span>
+                    ) : null}
+                  </button>
                   <div className="flex items-center justify-between gap-3 bg-[var(--wb-soft-white)] px-4 py-3.5">
                     <div className="min-w-0">
                       <h3 className="truncate font-[family-name:var(--wb-font-display)] text-base font-medium tracking-[0.04em] md:text-lg">
@@ -541,20 +565,100 @@ export function UrbanBoutiqueSite({ site, preview }: UrbanBoutiqueSiteProps) {
                           : ""}
                       </p>
                     </div>
-                    <a
-                      href="#reservar"
-                      aria-label={`Ver detalles ${label}`}
-                      title="VER DETALLES"
+                    <button
+                      type="button"
+                      aria-label={`Ver fotos ${label}`}
+                      title="VER FOTOS"
                       className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--wb-accent)] text-[var(--wb-soft-white)] transition hover:bg-[var(--wb-accent)]/90"
+                      onClick={() => {
+                        if (photoCount === 0) {
+                          document.getElementById("reservar")?.scrollIntoView({
+                            behavior: "smooth",
+                          });
+                          return;
+                        }
+                        setGalleryListingId(item.id);
+                        setGalleryIndex(0);
+                      }}
                     >
                       <ArrowRight className="h-4 w-4" />
-                    </a>
+                    </button>
                   </div>
                 </article>
               );
             })}
           </div>
         </section>
+
+        {galleryListing && galleryImages.length > 0 ? (
+          <div
+            className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Galería ${galleryListing.name}`}
+            onClick={() => setGalleryListingId(null)}
+          >
+            <div
+              className="relative w-full max-w-4xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="relative aspect-[16/11] overflow-hidden rounded-2xl bg-black">
+                <Image
+                  src={galleryImages[galleryIndex] ?? galleryImages[0]!}
+                  alt={`${galleryListing.name} ${galleryIndex + 1}`}
+                  fill
+                  className="object-contain"
+                  sizes="(max-width: 1024px) 100vw, 896px"
+                  unoptimized
+                  priority
+                />
+              </div>
+              <div className="mt-3 flex items-center justify-between gap-3 text-white">
+                <p className="text-sm">
+                  {galleryListing.name} · {galleryIndex + 1}/{galleryImages.length}
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="rounded-full"
+                    disabled={galleryImages.length < 2}
+                    onClick={() =>
+                      setGalleryIndex(
+                        (index) =>
+                          (index - 1 + galleryImages.length) % galleryImages.length,
+                      )
+                    }
+                  >
+                    Anterior
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="rounded-full"
+                    disabled={galleryImages.length < 2}
+                    onClick={() =>
+                      setGalleryIndex((index) => (index + 1) % galleryImages.length)
+                    }
+                  >
+                    Siguiente
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="rounded-full border-white/40 bg-transparent text-white hover:bg-white/10"
+                    onClick={() => setGalleryListingId(null)}
+                  >
+                    Cerrar
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         <HostSection site={site} />
 
@@ -651,7 +755,16 @@ export function UrbanBoutiqueSite({ site, preview }: UrbanBoutiqueSiteProps) {
 
       <footer className="bg-[color-mix(in_srgb,var(--wb-accent)_55%,#1F1F1F)] px-4 py-14 text-center text-[var(--wb-soft-white)] md:px-8">
         <div className="mx-auto flex max-w-xl flex-col items-center gap-4">
-          {useUrbaMark ? (
+          {uploadedLogoUrl ? (
+            <Image
+              src={uploadedLogoUrl}
+              alt={site.siteName}
+              width={360}
+              height={120}
+              className="h-20 w-auto max-w-[18rem] object-contain brightness-0 invert md:h-24 md:max-w-[22rem]"
+              unoptimized
+            />
+          ) : useUrbaMark ? (
             <UrbaNovaMark variant="stacked" inverted />
           ) : (
             <UrbaNovaMark variant="horizontal" inverted />
